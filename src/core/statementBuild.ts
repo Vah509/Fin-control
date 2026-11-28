@@ -1,6 +1,6 @@
 // Встраивание документов выписок в учёт (docs/STATEMENT-DOCS.md, этап 2): по кнопке, по одному счёту документа.
 // Операции строк (без дублей) получают ссылку statementRowId; переводы между своими счетами: парная запись сразу, а если вторая сторона
-// уже создана ранее с другой стороны, она «присваивается» строке (тот же счёт, сумма, дата в пределах 3 дней). Остатки начала и конца периода
+// уже создана ранее с другой стороны, она «присваивается» строке (тот же счёт, знак, сумма с допуском на комиссию до 2%, дата в пределах 3 дней; сумма берётся из строки). Остатки начала и конца периода
 // записываются в balance_periods (точки отсчёта). Правки операций (row_marks) подставляются по ключу строки.
 import type { Account, BalancePeriod, StatementDocAccount, StatementDocRow, Transaction } from '../data/types'
 import { auditEntry } from './audit'
@@ -52,14 +52,17 @@ export async function buildStatementAccountIntoLedger(ctx: CoreContext, statemen
     const pt = pairTarget(accounts, cp, acc)
     if (pt?.ok) {
       const rMs = Date.parse(r.bookedAt)
+      // вторая сторона может отличаться суммой на комиссию (Приват ~0,5%): тот же знак, разница до max(1,00; 2%), парная запись на счёте-цели
+      const tol = Math.max(100, Math.round(Math.abs(r.amountMinor) * 0.02))
       const candidate = all
-        .filter((t) => t.accountId === acc.id && t.type === 'transfer' && !t.statementRowId && !!t.transferId && t.amountMinor === r.amountMinor
-          && !adopted.has(t.id) && Math.abs(Date.parse(t.bookedAt) - rMs) <= THREE_DAYS)
-        .sort((a, b) => Math.abs(Date.parse(a.bookedAt) - rMs) - Math.abs(Date.parse(b.bookedAt) - rMs))[0]
+        .filter((t) => t.accountId === acc.id && t.type === 'transfer' && !t.statementRowId && !!t.transferId && Math.sign(t.amountMinor) === Math.sign(r.amountMinor)
+          && Math.abs(t.amountMinor - r.amountMinor) <= tol && !adopted.has(t.id) && Math.abs(Date.parse(t.bookedAt) - rMs) <= THREE_DAYS
+          && all.some((x) => x.transferId === t.transferId && x.id !== t.id && x.accountId === pt.target.id))
+        .sort((a, b) => Math.abs(a.amountMinor - r.amountMinor) - Math.abs(b.amountMinor - r.amountMinor) || Math.abs(Date.parse(a.bookedAt) - rMs) - Math.abs(Date.parse(b.bookedAt) - rMs))[0]
       if (candidate) {
         adopted.add(candidate.id)
         const m = marks.get(`${r.accountId}|${r.rowKey}`)
-        put.push({ ...candidate, statementRowId: r.id, counterpartyId: candidate.counterpartyId ?? cp!.id, tagId: candidate.tagId ?? m?.tagId ?? null,
+        put.push({ ...candidate, amountMinor: r.amountMinor, statementRowId: r.id, counterpartyId: candidate.counterpartyId ?? cp!.id, tagId: candidate.tagId ?? m?.tagId ?? null,
           planType: candidate.planType ?? m?.planType ?? null, comment: candidate.comment ?? m?.comment ?? null, updatedAt: now })
         touch(acc, candidate.bookedAt)
         adoptedN++

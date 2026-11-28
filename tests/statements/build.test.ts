@@ -69,6 +69,20 @@ describe('встраивание выписок в учёт (этап 2)', () =>
     expect(rm.removed).toBeGreaterThanOrEqual(1)
   })
 
+  it('перевод с комиссией: вторая сторона с другой суммой присваивается, суммы берутся из строк, дубля нет', async () => {
+    const t = await setup()
+    await t.storage.applyBatch({ put: { counterparties: [
+      { id: 'cp-to-parents', key: 'to-parents', name: 'Родители', kind: 'own_account', accountId: ID.parents, defaultTagId: null, defaultPlanType: null },
+      { id: 'cp-from-space', key: 'from-space', name: 'SPACE', kind: 'own_account', accountId: ID.space, defaultTagId: null, defaultPlanType: null },
+    ] } as never })
+    const space = await doc(t, ID.space, '2026-07-01', '2026-07-31', 500_00, 399_00, [['2026-07-04', -101_00, 'cp-to-parents']])
+    const parents = await doc(t, ID.parents, '2026-07-01', '2026-07-31', 0, 100_00, [['2026-07-04', 100_00, 'cp-from-space']])
+    await buildStatementAccountIntoLedger(t.ctx, space)
+    expect(await buildStatementAccountIntoLedger(t.ctx, parents)).toMatchObject({ created: 0, adopted: 1 })
+    const txs = (await t.storage.listTransactions({})).filter((x) => x.type === 'transfer')
+    expect(txs.map((x) => [x.accountId, x.amountMinor]).sort()).toEqual([[ID.parents, 100_00], [ID.space, -101_00]].sort())
+  })
+
   it('до первой точки остаток неизвестен в срезе', async () => {
     const t = await setup()
     const sa = await doc(t, ID.space, '2026-08-01', '2026-08-31', 100_00, 100_00, [])
