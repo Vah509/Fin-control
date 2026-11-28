@@ -49,38 +49,37 @@ describe('встраивание выписок в учёт (этап 2)', () =>
     expect((await t.storage.list('statementAccounts')).find((x) => x.id === jul)!.builtInAt).toBeNull()
   })
 
-  it('перевод между своими счетами: парная запись сразу, вторая сторона присваивается строке', async () => {
+  it('перевод между своими счетами: на каждом счёте только своя запись (приход или расход), без пар и дублей, остатки идут по выпискам', async () => {
     const t = await setup()
     await t.storage.applyBatch({ put: { counterparties: [
       { id: 'cp-to-parents', key: 'to-parents', name: 'Родители', kind: 'own_account', accountId: ID.parents, defaultTagId: null, defaultPlanType: null },
       { id: 'cp-from-space', key: 'from-space', name: 'SPACE', kind: 'own_account', accountId: ID.space, defaultTagId: null, defaultPlanType: null },
     ] } as never })
-    const space = await doc(t, ID.space, '2026-07-01', '2026-07-31', 500_00, 400_00, [['2026-07-04', -100_00, 'cp-to-parents']])
-    const parents = await doc(t, ID.parents, '2026-07-01', '2026-07-31', 0, 100_00, [['2026-07-05', 100_00, 'cp-from-space']])
-    const r1 = await buildStatementAccountIntoLedger(t.ctx, space)
-    expect(r1.created).toBe(2)
-    const r2 = await buildStatementAccountIntoLedger(t.ctx, parents)
-    expect(r2).toMatchObject({ created: 0, adopted: 1 })
-    const txs = (await t.storage.listTransactions({})).filter((x) => x.type === 'transfer')
-    expect(txs).toHaveLength(2)
-    expect(txs.every((x) => !!x.statementRowId || x.accountId === ID.parents)).toBe(true)
-    // убрать вторую выписку: присвоенная операция удаляется, пара первой остаётся?  удаляются её собственные и авто-пары без ссылки
-    const rm = await removeStatementAccountFromLedger(t.ctx, parents)
-    expect(rm.removed).toBeGreaterThanOrEqual(1)
-  })
-
-  it('перевод с комиссией: вторая сторона с другой суммой присваивается, суммы берутся из строк, дубля нет', async () => {
-    const t = await setup()
-    await t.storage.applyBatch({ put: { counterparties: [
-      { id: 'cp-to-parents', key: 'to-parents', name: 'Родители', kind: 'own_account', accountId: ID.parents, defaultTagId: null, defaultPlanType: null },
-      { id: 'cp-from-space', key: 'from-space', name: 'SPACE', kind: 'own_account', accountId: ID.space, defaultTagId: null, defaultPlanType: null },
-    ] } as never })
+    // с комиссией: ушло 101, пришло 100
     const space = await doc(t, ID.space, '2026-07-01', '2026-07-31', 500_00, 399_00, [['2026-07-04', -101_00, 'cp-to-parents']])
     const parents = await doc(t, ID.parents, '2026-07-01', '2026-07-31', 0, 100_00, [['2026-07-04', 100_00, 'cp-from-space']])
-    await buildStatementAccountIntoLedger(t.ctx, space)
-    expect(await buildStatementAccountIntoLedger(t.ctx, parents)).toMatchObject({ created: 0, adopted: 1 })
-    const txs = (await t.storage.listTransactions({})).filter((x) => x.type === 'transfer')
-    expect(txs.map((x) => [x.accountId, x.amountMinor]).sort()).toEqual([[ID.parents, 100_00], [ID.space, -101_00]].sort())
+    expect(await buildStatementAccountIntoLedger(t.ctx, space)).toMatchObject({ created: 1, duplicates: 0 })
+    expect(await buildStatementAccountIntoLedger(t.ctx, parents)).toMatchObject({ created: 1, duplicates: 0 })
+    const txs = await t.storage.listTransactions({})
+    expect(txs.filter((x) => x.type === 'transfer')).toHaveLength(0)
+    expect(txs.map((x) => [x.accountId, x.type, x.amountMinor, x.counterpartyId]).sort()).toEqual([
+      [ID.parents, 'income', 100_00, 'cp-from-space'], [ID.space, 'expense', -101_00, 'cp-to-parents'],
+    ].sort())
+    const sum = (id: string) => txs.filter((x) => x.accountId === id).reduce((m, x) => m + x.amountMinor, 0)
+    expect(500_00 + sum(ID.space)).toBe(399_00)   // начало + операции = конец по выписке
+    expect(0 + sum(ID.parents)).toBe(100_00)
+    // убрать из учёта: удаляются только записи этой выписки
+    expect((await removeStatementAccountFromLedger(t.ctx, parents)).removed).toBe(1)
+    expect((await t.storage.listTransactions({})).filter((x) => !x.deletedAt)).toHaveLength(1)
+  })
+
+  it('строки-дубли и строки, уже имеющие операцию, не встраиваются', async () => {
+    const t = await setup()
+    const sa = await doc(t, ID.space, '2026-07-01', '2026-07-31', 500_00, 300_00, [['2026-07-04', -100_00, null], ['2026-07-05', -100_00, null], ['2026-07-06', -50_00, null]])
+    const rows = (await t.storage.list('statementRows')).filter((r) => r.statementAccountId === sa).sort((a, b) => a.n - b.n)
+    await t.storage.applyBatch({ put: { statementRows: [{ ...rows[1]!, duplicateOf: 'other-row' }] } as never })
+    expect(await buildStatementAccountIntoLedger(t.ctx, sa)).toMatchObject({ created: 2, duplicates: 1 })
+    expect((await t.storage.listTransactions({})).filter((x) => !x.deletedAt)).toHaveLength(2)
   })
 
   it('до первой точки остаток неизвестен в срезе', async () => {

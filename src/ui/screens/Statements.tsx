@@ -124,7 +124,7 @@ function DocCard({ doc, accs, rows, dbAccs, onChanged }: {
         setMsg({ kind: 'ok', text: `Убрано из учёта операций: ${r.removed}.` })
       } else {
         const r = await buildStatementAccountIntoLedger(ctx, a.id)
-        setMsg({ kind: 'ok', text: `Встроено в учёт: создано операций ${r.created}${r.adopted ? `, привязано к существующим переводам ${r.adopted}` : ''}${r.unpaired ? `, переводов без пары ${r.unpaired}` : ''}.` })
+        setMsg({ kind: 'ok', text: `Встроено в учёт: создано операций ${r.created}${r.duplicates ? `, пропущено дублей ${r.duplicates}` : ''}.` })
       }
       bump(); onChanged()
     } catch (e) { setMsg({ kind: 'error', text: errorText(e) }) } finally { setBusy(false) }
