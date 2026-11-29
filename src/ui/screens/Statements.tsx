@@ -339,6 +339,7 @@ function TaskView({ task, reload }: { task: StatementTask; reload: () => void })
   })
   const upload = () => run(async () => {
     if (!xlsx) return ''
+    if (!xlsx.bytes.length) throw new Error('Файл пустой (0 байт): телефон отдал его без содержимого. Если правили файл в другом приложении, сохраните его заново (лучше «Сохранить как» в «Загрузки») и выберите ещё раз.')
     const r = await applyCounterpartyFile(ctx, await readCounterpartyWorkbook(xlsx.bytes.slice()))
     await recordCounterpartyUpload(ctx, task.id, xlsx.name, { ...r, rows: r.rowsLinked })
     bump()
