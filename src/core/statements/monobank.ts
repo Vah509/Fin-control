@@ -34,6 +34,18 @@ function dateTime(v: unknown, rowNo: number): { date: string; time: string } {
   return { date: `${m[3]}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}`, time: `${(m[4] ?? '0').padStart(2, '0')}:${m[5] ?? '00'}:${m[6] ?? '00'}` }
 }
 
+/** Порядок строк одной секунды, при котором каждый остаток = предыдущий + сумма (± комиссия). Не нашли: порядок как есть. */
+function chainOrder<T extends { amount: number; fee: number; balance: number }>(group: T[], start: number): T[] {
+  const left = [...group], out: T[] = []
+  let prev = start
+  while (left.length) {
+    const k = left.findIndex((x) => prev + x.amount === x.balance || prev + x.amount - x.fee === x.balance)
+    if (k < 0) return group
+    const [x] = left.splice(k, 1); out.push(x!); prev = x!.balance
+  }
+  return out
+}
+
 export async function parseMonobankStatement(bytes: Uint8Array): Promise<ParsedStatement> {
   const ExcelJS = await loadExcel()
   const wb = new ExcelJS.Workbook()
@@ -79,9 +91,26 @@ export async function parseMonobankStatement(bytes: Uint8Array): Promise<ParsedS
   if (!raws.length) return fail('STATEMENT_PARSE', 'в выписке нет операций')
 
   // новые сверху: хронология; порядок внутри секунды обратный файловому
-  const chrono = [...raws].reverse().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
+  const sorted = [...raws].reverse().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
+  // Строки одной секунды банк иногда отдаёт не в порядке цепочки остатков: внутри секунды порядок берём по остаткам
+  const chrono: Raw[] = []
+  for (let i = 0; i < sorted.length;) {
+    let j = i + 1
+    while (j < sorted.length && sorted[j]!.date + sorted[j]!.time === sorted[i]!.date + sorted[i]!.time) j++
+    const group = sorted.slice(i, j)
+    const start = chrono.length ? chrono[chrono.length - 1]!.balance : null
+    chrono.push(...(group.length > 1 && start !== null ? chainOrder(group, start) : group))
+    i = j
+  }
   const fmt = (m: number) => (Math.abs(m) / 100).toFixed(2)
-  let prev = opening?.v ?? chrono[0]!.balance - chrono[0]!.amount
+  // Шапка банка иногда ошибается в остатке начала (замечено: на 18,75). Если от остатка первой строки все строки доходят до остатка конца, а от шапки нет, берём остаток первой строки.
+  const f0 = chrono[0]!
+  const rowsOpening = f0.balance - f0.amount
+  const total = chrono.reduce((t, x) => t + x.amount, 0)
+  const fees = chrono.reduce((t, x) => t + x.fee, 0)
+  const endV = closing?.v ?? chrono[chrono.length - 1]!.balance
+  const openingUsed = opening && opening.v + total !== endV && opening.v + total - fees !== endV && rowsOpening + total === endV ? rowsOpening : opening?.v ?? rowsOpening
+  let prev = openingUsed
   const rows: StatementRow[] = chrono.map((x, i) => {
     // комиссия отдельно, только если остаток сходится лишь с ней; иначе она уже в сумме
     const feeMinor = x.fee && prev + x.amount !== x.balance && prev + x.amount - x.fee === x.balance ? -x.fee : 0
@@ -104,7 +133,7 @@ export async function parseMonobankStatement(bytes: Uint8Array): Promise<ParsedS
     accounts: [{
       number: mask ?? key, key, title: `monobank •••• ${key}`, holderName: '', currency: cur,
       periodStart: per ? `${per[3]}-${per[2]}-${per[1]}` : first.bookingDate, periodEnd: per ? `${per[6]}-${per[5]}-${per[4]}` : last.bookingDate,
-      openingMinor: opening?.v ?? first.balanceAfterMinor - first.amountMinor - first.feeMinor, closingMinor: closing?.v ?? last.balanceAfterMinor,
+      openingMinor: openingUsed, closingMinor: closing?.v ?? last.balanceAfterMinor,
       depositsMinor: dep, withdrawalsMinor: wd, rows,
     }],
   }

@@ -10,10 +10,10 @@ const ROWS: unknown[][] = [
   ['27.09.2026 10:00:00', 'Від: Тест Тестов', '4829', 100, 100, 'UAH', '—', '—', '—', 797],
   ['26.09.2026 09:00:00', 'Снятие', '6011', -300, -300, 'UAH', '—', 3, '—', 697],
 ]
-async function book(rows = ROWS, head = HEAD, extra = true): Promise<Uint8Array> {
+async function book(rows = ROWS, head = HEAD, extra = true, open = '1000.00'): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Рух коштів по картці')
   ws.addRow(['Клієнт: Тест Т.']); ws.addRow(['Інформація по картці: 1111 **** **** 3925']); ws.addRow(['Рахунок: UA000000000000000000000000000'])
-  ws.addRow(['Період: 01.09.2026 – 30.09.2026']); ws.addRow([]); ws.addRow(['Баланс на початок періоду:  1000.00 UAH']); ws.addRow(['Баланс на кінець періоду: 396.50 UAH']); ws.addRow([])
+  ws.addRow(['Період: 01.09.2026 – 30.09.2026']); ws.addRow([]); ws.addRow([`Баланс на початок періоду:  ${open} UAH`]); ws.addRow(['Баланс на кінець періоду: 396.50 UAH']); ws.addRow([])
   ws.addRow(head); if (extra) rows.forEach((r) => ws.addRow(r))
   return new Uint8Array((await wb.xlsx.writeBuffer()) as ArrayBuffer)
 }
@@ -36,6 +36,20 @@ describe('monobank XLSX', () => {
   it('шапка с разложенной «ї» (NFD) и латинской «i» тоже опознаётся', async () => {
     const st = await parseMonobankStatement(await book(ROWS, HEAD.map((h) => h.normalize('NFD'))))
     expect(st.accounts[0]!.rows).toHaveLength(4)
+  })
+  it('одна секунда в нестрогом порядке: порядок по цепочке остатков', async () => {
+    const rows = [
+      ['28.09.2026 18:39:45', 'На 9', '4829', -0.5, -0.5, 'UAH', '—', '—', '—', 396.5],
+      ['28.09.2026 18:39:45', 'На 8', '4829', -3, -3, 'UAH', '—', '—', '—', 397],
+      ['27.09.2026 10:00:00', 'Від: Тест Тестов', '4829', 100, 100, 'UAH', '—', '—', '—', 400],
+    ]
+    const a = (await parseMonobankStatement(await book(rows))).accounts[0]!
+    expect(a.rows.map((r) => r.amountMinor)).toEqual([10000, -300, -50]) // ошибочная шапка 1000 здесь не важна
+  })
+  it('шапка с неверным остатком начала: берётся остаток первой строки (цепочка идёт до остатка конца)', async () => {
+    const rows = [['28.09.2026 18:39:45', 'TEST SHOP', '5814', -400, -400, 'UAH', '—', '—', '—', 396.5], ['27.09.2026 10:00:00', 'Магазин', '5411', -3.5, -3.5, 'UAH', '—', '—', '—', 796.5]]
+    const a = (await parseMonobankStatement(await book(rows, HEAD, true, '819.75'))).accounts[0]!
+    expect(a.openingMinor).toBe(80000); expect(reconcileAccount(a).ok).toBe(true)
   })
   it('остаток не сходится: сверка красная', async () => {
     const bad = ROWS.map((r) => [...r]); bad[2]![9] = 810
