@@ -96,7 +96,7 @@ export async function saveStatementFromTask(ctx: CoreContext, taskId: string): P
   const ends = st.accounts.map((a) => a.periodEnd).sort()
   const document: StatementDocument = {
     id: docId, kind: 'statement', institutionId: accounts.find((x) => x.id === docAccounts[0]?.accountId)?.institutionId ?? null, bank: st.bank,
-    fileName: t.fileName, contentHash, periodStart: starts[0] ?? null, periodEnd: ends[ends.length - 1] ?? null, parser: `${st.bank}-${st.bank === 'privat' ? 'xlsx' : 'pdf'}`,
+    fileName: t.fileName, contentHash, periodStart: starts[0] ?? null, periodEnd: ends[ends.length - 1] ?? null, parser: `${st.bank}-${st.bank === 'slsp' ? 'pdf' : 'xlsx'}`,
     createdBy: ctx.actor.userId, createdAt: now,
   }
   const next: StatementTask = { ...t, status: 'done', state: { ...s, operationsDone: true, writtenCount: 0, documentId: docId, savedAt: now, savedRows: docRows.length, savedDuplicates: duplicates } as unknown as Json, updatedAt: now }

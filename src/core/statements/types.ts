@@ -54,7 +54,7 @@ export interface StatementAccount {
   rows: StatementRow[]
 }
 
-export interface ParsedStatement { bank: 'slsp' | 'privat'; accounts: StatementAccount[] }
+export interface ParsedStatement { bank: 'slsp' | 'privat' | 'monobank'; accounts: StatementAccount[] }
 
 export interface Reconciliation {
   accountKey: string

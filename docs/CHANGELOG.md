@@ -2,6 +2,13 @@
 
 Новые записи сверху. Формат: дата, что сделано, затронутые файлы и миграции, что проверено и что нет. Обновляется в каждом ZIP (`docs/WORKFLOW.md`).
 
+## 2026-11-28 (76): разбор monobank XLSX, версия 0.2.47
+
+- Новый `src/core/statements/monobank.ts` (`parseMonobankStatement`, `parseXlsxStatement`); `ParsedStatement.bank` = `'slsp' | 'privat' | 'monobank'`; `Statements.tsx`: любой `.xlsx`/`.xls` идёт через `parseXlsxStatement`, выбор файла принимает `.xls`, подпись банка; `statementDocs.ts`: `parser` = `monobank-xlsx` (для не-PDF `xlsx`). Миграций нет.
+- Тесты `tests/statements/monobank.test.ts` (4 теста: разбор с комиссией и сверкой, красная сверка, диспетчер и отказ, шапка в NFD). Итого 271 тест, 40 файлов; `tsc`, сборка зелёные. Реальная выписка владельца разобрана локально (не в репозитории): 154 операции, остатки сошлись.
+- Документы: `STATEMENT-XLSX.md` раздел 29, `DECISIONS.md` (строка 28.11.2026), `CURRENT-TASK.md` пункт 7, `STATUS.md`.
+- Не проверено: телефон; комиссии monobank (образца нет); карты в USD/EUR.
+
 ## 2026-11-28 (75): встраивание без парных записей, версия 0.2.46
 
 - `statementBuild.ts`: убраны парные записи и присвоение второй стороны (`pairTarget`, допуск на комиссию); строка пишется только на свой счёт как income/expense; пропускаются `duplicateOf` и строки с уже существующей операцией; `BuildResult` = `{ created, duplicates, rows }`; сообщение в `Statements.tsx` показывает «пропущено дублей N». Тесты `build.test.ts` переписаны (перевод с комиссией без пар, остатки сходятся; дубли). 267 тестов. Миграций нет.
