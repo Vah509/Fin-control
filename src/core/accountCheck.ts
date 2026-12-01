@@ -49,6 +49,8 @@ export interface MonthCell { month: string; state: CoverState; status: MonthStat
 export interface AccountCheck {
   accountId: string; name: string; currency: string; decimals: number; movements: boolean
   months: MonthCell[]; issues: CheckIssue[]
+  /** пошаговый план: что сделать, чтобы счёт прошёл проверку (пусто = ничего не нужно) */
+  todo: string[]
   /** результат по каждой проверке каталога: count = 0 значит «проблемы нет» */
   checks: { code: CheckCode; severity: CheckSeverity; title: string; count: number }[]
 }
@@ -58,6 +60,40 @@ const dayNum = (d: string) => Math.round(Date.parse(`${d}T00:00:00Z`) / 86400000
 const monthOf = (d: string) => d.slice(0, 7)
 const lastDayOfMonth = (m: string) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10)
 const sevRank: Record<MonthStatus, number> = { ok: 0, info: 1, gap: 2, error: 3 }
+/** «2026-01, 2026-02, 2026-04» -> «2026-01 – 2026-02; 2026-04» */
+export function monthRanges(months: string[]): string {
+  const idx = (m: string) => +m.slice(0, 4) * 12 + +m.slice(5, 7)
+  const out: string[] = []
+  let s = 0
+  for (let i = 1; i <= months.length; i++) {
+    if (i === months.length || idx(months[i]!) !== idx(months[i - 1]!) + 1) { out.push(i - 1 === s ? months[s]! : `${months[s]} – ${months[i - 1]}`); s = i }
+  }
+  return out.join('; ')
+}
+
+/** План действий по найденным проблемам счёта, по порядку важности. */
+function buildTodo(name: string, issues: CheckIssue[]): string[] {
+  const by = (c: CheckCode) => issues.filter((i) => i.code === c)
+  const months = (c: CheckCode) => monthRanges(by(c).map((i) => i.month ?? '').filter(Boolean).sort())
+  const n = (c: CheckCode) => by(c).reduce((s, i) => s + i.count, 0)
+  const out: string[] = []
+  const miss = [...by('NO_STATEMENT'), ...by('PARTIAL_STATEMENT')].map((i) => i.month!).sort()
+  if (miss.length) out.push(`Загрузить выписки за месяцы: ${monthRanges([...new Set(miss)])}. Если счёта в то время не было, запустите проверку с года первой выписки.`)
+  for (const i of by('DOC_NOT_BUILT')) out.push(`Встроить в учёт уже загруженную выписку (${i.message.replace(/^Выписка /, '').replace(/ не встроена в учёт$/, '')}): Выписки → выписка → «Встроить в учёт».`)
+  if (n('ROWS_NOT_BUILT')) out.push(`Перестроить выписки с пропавшими строками (${months('ROWS_NOT_BUILT')}): ${n('ROWS_NOT_BUILT')} строк не попали в учёт.`)
+  for (const i of [...by('STATEMENT_MISMATCH'), ...by('CHAIN_BREAK')]) out.push(`Разобрать расхождение «${i.message}». После загрузки недостающих выписок проверьте снова; если выписок нет, создайте корректировку на эту сумму.`)
+  if (n('ORPHAN_ROW')) out.push(`Исправить операции, чья строка выписки пропала (${months('ORPHAN_ROW')}): ${n('ORPHAN_ROW')} шт.; проще всего перевстроить выписку.`)
+  if (n('DUPLICATE_HASH')) out.push(`Удалить дубли операций (${months('DUPLICATE_HASH')}): ${n('DUPLICATE_HASH')} операций с одинаковым отпечатком.`)
+  if (n('BAD_OPERATION')) out.push(`Исправить операции с неверной валютой или знаком суммы (${months('BAD_OPERATION')}): ${n('BAD_OPERATION')} шт.`)
+  if (n('MANY_OPENINGS')) out.push('Оставить одну начальную корректировку, лишние удалить.')
+  if (n('NO_ANCHOR')) out.push(`Задать начальный остаток счёта «${name}» (загрузить выписку или ввести остаток).`)
+  if (n('MANUAL_OUTSIDE')) out.push(`После загрузки выписок проверить ручные операции (${months('MANUAL_OUTSIDE')}): нет ли среди них дублей выписки (${n('MANUAL_OUTSIDE')} шт.).`)
+  if (n('STALE')) out.push('Загрузить свежую выписку (последняя слишком давняя).')
+  if (n('UNTAGGED')) out.push(`Проставить теги: ${n('UNTAGGED')} операций без тега (${months('UNTAGGED')}).`)
+  if (n('POSSIBLE_DUP')) out.push(`Проверить возможные дубли: ${n('POSSIBLE_DUP')} операций совпали по времени, сумме и контрагенту (${months('POSSIBLE_DUP')}).`)
+  return out
+}
+
 const ru = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`
 
 function monthsBetween(a: string, b: string): string[] {
@@ -234,7 +270,7 @@ export async function checkAccounts(ctx: CoreContext, accountIds: string[], from
     }
     issues.sort((a, b) => (a.month ?? '9999').localeCompare(b.month ?? '9999') || sevRank[b.severity] - sevRank[a.severity])
     out.push({
-      accountId: id, name: acc.name, currency: acc.currencyKey.toUpperCase(), decimals: dec, movements, months: cells, issues,
+      accountId: id, name: acc.name, currency: acc.currencyKey.toUpperCase(), decimals: dec, movements, months: cells, issues, todo: buildTodo(acc.name, issues),
       checks: CHECKS.map((c) => ({ ...c, count: issues.filter((i) => i.code === c.code).reduce((s, i) => s + i.count, 0) })),
     })
   }

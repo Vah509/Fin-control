@@ -1,4 +1,4 @@
-// Excel-отчёт проверки счетов: листы «Сводка», «Проверки», «Проблемы», «Дыры».
+// Excel-отчёт проверки счетов: листы «Сводка», «Что сделать», «Проверки», «Проблемы», «Дыры».
 import { fail } from './errors'
 import { formatMinor } from './money'
 import { CHECKS, type CheckReport, type CheckSeverity, type MonthStatus } from './accountCheck'
@@ -35,6 +35,14 @@ export async function buildCheckWorkbook(r: CheckReport): Promise<Uint8Array> {
     row.getCell(4).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: c.count === 0 ? FILL.ok : FILL[c.severity] } }
   }
   head(chk)
+
+  const todo = wb.addWorksheet('Что сделать')
+  todo.columns = ['Счёт', '№', 'Что сделать'].map((header, i) => ({ header, width: [30, 5, 120][i] }))
+  for (const a of r.accounts) {
+    if (!a.todo.length) todo.addRow([a.name, '', 'Ничего делать не нужно'])
+    a.todo.forEach((t, i) => todo.addRow([a.name, i + 1, t]))
+  }
+  head(todo)
 
   const iss = wb.addWorksheet('Проблемы')
   iss.columns = ['Счёт', 'Месяц', 'Тип', 'Проверка', 'Кол-во', 'Сумма', 'Описание'].map((header, i) => ({ header, width: [30, 9, 9, 52, 8, 16, 80][i] }))

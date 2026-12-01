@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { buildCheckWorkbook, checkAccounts, checkFileName, type AccountCheck, type CheckIssue, type CheckReport } from '../../core'
+import { buildCheckWorkbook, checkAccounts, checkFileName, monthRanges, type AccountCheck, type CheckIssue, type CheckReport } from '../../core'
 import { useApp } from '../app'
 import { errorText } from '../format'
 import { useLoad } from '../hooks'
@@ -8,17 +8,6 @@ import { BackButton, ErrorBox, Loading, Notice, Screen } from '../parts'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const MARK = { error: '❌', gap: '⚠️', info: 'ℹ️' } as const
-
-/** «2026-01, 2026-02, 2026-04» -> «2026-01 – 2026-02; 2026-04» */
-function monthRanges(months: string[]): string {
-  const idx = (m: string) => +m.slice(0, 4) * 12 + +m.slice(5, 7)
-  const out: string[] = []
-  let s = 0
-  for (let i = 1; i <= months.length; i++) {
-    if (i === months.length || idx(months[i]!) !== idx(months[i - 1]!) + 1) { out.push(i - 1 === s ? months[s]! : `${months[s]} – ${months[i - 1]}`); s = i }
-  }
-  return out.join('; ')
-}
 
 function Lines({ a, kinds }: { a: AccountCheck; kinds: CheckIssue['severity'][] }) {
   const list = a.issues.filter((i) => kinds.includes(i.severity))
@@ -49,6 +38,8 @@ function AccountBlock({ a }: { a: AccountCheck }) {
         </ul>
       </details>
       {a.issues.some((i) => i.severity === 'info') && <details><summary>Справочные замечания</summary><Lines a={a} kinds={['info']} /></details>}
+      <p><b>Что сделать</b></p>
+      {a.todo.length ? <ol>{a.todo.map((t, k) => <li key={k}>{t}</li>)}</ol> : <p>✅ Ничего делать не нужно.</p>}
     </div>
   )
 }
@@ -107,7 +98,7 @@ export function AccountCheckScreen() {
               </li>
             ))}
           </ul>
-          <button className="btn" disabled={chosen.length === 0} onClick={() => setStep(2)}>Далее ({chosen.length})</button>
+          <button className="btn primary" disabled={chosen.length === 0} onClick={() => setStep(2)}>Следующий шаг ({chosen.length})</button>
         </div>
       )}
       {step === 2 && (
@@ -124,7 +115,7 @@ export function AccountCheckScreen() {
           {error && <ErrorBox text={error} />}
           <div className="actions">
             <button className="btn" onClick={() => setStep(1)}>Назад</button>
-            <button className="btn" disabled={busy || fromYear > to} onClick={() => void run()}>{busy ? 'Проверяю…' : 'Проверить'}</button>
+            <button className="btn primary" disabled={busy || fromYear > to} onClick={() => void run()}>{busy ? 'Проверяю…' : 'Проверить'}</button>
           </div>
         </div>
       )}
@@ -136,7 +127,7 @@ export function AccountCheckScreen() {
             {error && <ErrorBox text={error} />}
             <div className="actions">
               <button className="btn" onClick={() => setStep(2)}>Изменить период</button>
-              <button className="btn" disabled={busy} onClick={() => void download()}>{busy ? 'Готовлю…' : 'Скачать Excel'}</button>
+              <button className="btn primary" disabled={busy} onClick={() => void download()}>{busy ? 'Готовлю…' : 'Скачать Excel'}</button>
             </div>
             {dl && <a className="btn" href={dl.url} download={dl.name}>Файл не скачался? Нажмите, чтобы сохранить: {dl.name}</a>}
           </div>

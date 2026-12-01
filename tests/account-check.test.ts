@@ -32,6 +32,9 @@ describe('проверка счетов', () => {
     expect(r.accounts[0]!.checks.find((c) => c.code === 'NO_STATEMENT')!.count).toBe(9)
     expect(r.accounts[0]!.checks.find((c) => c.code === 'DUPLICATE_HASH')!.count).toBe(0)
     expect(r.accounts[0]!.checks).toHaveLength(CHECKS.length)
+    const todo = r.accounts[0]!.todo
+    expect(todo[0]).toContain('2026-01 – 2026-06; 2026-08 – 2026-09; 2026-11')
+    expect(todo.some((x) => x.includes('расхождение') && x.includes('корректировку'))).toBe(true)
   })
 
   it('выписка не сходится с учётом; частичное покрытие месяца', async () => {
@@ -50,6 +53,7 @@ describe('проверка счетов', () => {
     const r = await checkAccounts(t.ctx, [ID.parents], 2025, 2026)
     expect(r.accounts[0]!.months.every((m) => m.state === 'n/a')).toBe(true)
     expect(r.accounts[0]!.issues).toHaveLength(0)
+    expect(r.accounts[0]!.todo).toEqual([])
     expect(await code(checkAccounts(t.ctx, [ID.space], 2027, 2026))).toBe('INVALID_FIELD')
     expect(await code(checkAccounts(t.ctx, [], 2026, 2026))).toBe('INVALID_FIELD')
     expect(await code(checkAccounts(t.ctx, ['нет'], 2026, 2026))).toBe('NOT_FOUND')
@@ -94,7 +98,7 @@ describe('проверка счетов', () => {
     await put(t, { balancePeriods: [per('p1', ID.space, '2026-07-01', '2026-07-31', 0, 0)] })
     const bytes = await buildCheckWorkbook(await checkAccounts(t.ctx, [ID.space, ID.mono], 2026, 2026))
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(bytes as never)
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['Сводка', 'Проверки', 'Проблемы', 'Дыры'])
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Сводка', 'Проверки', 'Что сделать', 'Проблемы', 'Дыры'])
     expect(wb.getWorksheet('Сводка')!.getRow(3).getCell(1).value).toBe('slsp_space')
     expect(wb.getWorksheet('Проверки')!.rowCount).toBe(1 + 2 * CHECKS.length)
   })
