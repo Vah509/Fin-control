@@ -1,6 +1,6 @@
 // Справочник тегов: группы и теги (два уровня). Правка только владельцем; удалять нельзя, теги архивируются.
 // Служебная группа («Разовые») не переименовывается и не двигается.
-import type { Tag, TagGroup } from '../data/types'
+import type { Counterparty, Tag, TagGroup } from '../data/types'
 import { auditEntry } from './audit'
 import type { CoreContext } from './context'
 import { fail } from './errors'
@@ -178,4 +178,31 @@ export async function reorderTags(ctx: CoreContext, groupId: string, orderedIds:
     put: { tags: changed },
     audit: [auditEntry(ctx, 'tags_reordered', { tableName: 'tags', details: { groupId, order: next.map((t) => t.id) } })],
   })
+}
+
+/** Смена тега по умолчанию у нескольких контрагентов одной записью. Нужен владелец. tagId null = снять тег. Неизменённые пропускаются; возвращает число изменённых. */
+export async function setCounterpartyTags(ctx: CoreContext, changes: { counterpartyId: string; tagId: string | null }[]): Promise<number> {
+  needOwner(ctx)
+  if (changes.length === 0) return 0
+  const [tags, cps] = await Promise.all([ctx.storage.list('tags'), ctx.storage.list('counterparties')])
+  const cpById = new Map(cps.map((c) => [c.id, c]))
+  const next: Counterparty[] = []
+  const audit = []
+  const seen = new Set<string>()
+  for (const ch of changes) {
+    if (seen.has(ch.counterpartyId)) fail('INVALID_FIELD', 'контрагент указан дважды')
+    seen.add(ch.counterpartyId)
+    const old = cpById.get(ch.counterpartyId) ?? fail('NOT_FOUND', 'контрагент не найден')
+    if (old.kind === 'own_account') fail('INVALID_FIELD', `у «${old.name}» (свой счёт) тега нет`)
+    if (ch.tagId !== null) {
+      const t = tags.find((x) => x.id === ch.tagId) ?? fail('NOT_FOUND', 'тег не найден')
+      if (t.archivedAt && old.defaultTagId !== t.id) fail('INVALID_FIELD', `тег «${t.name}» в архиве`)
+    }
+    if (old.defaultTagId === ch.tagId) continue
+    const n: Counterparty = { ...old, defaultTagId: ch.tagId }
+    next.push(n)
+    audit.push(auditEntry(ctx, 'counterparty_tag_changed', { tableName: 'counterparties', recordId: old.id, oldData: old as never, newData: n as never }))
+  }
+  if (next.length) await ctx.storage.applyBatch({ put: { counterparties: next }, audit })
+  return next.length
 }

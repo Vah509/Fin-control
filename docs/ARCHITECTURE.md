@@ -84,3 +84,7 @@ Cloudflare Pages собирает из репозитория; переменн�
 ## 8. Проверка счетов (0.2.50)
 
 Ядро: `core/accountCheck.ts` (`checkAccounts`, `CHECKS`), `core/accountCheckReport.ts` (Excel). Экран: `ui/screens/AccountCheck.tsx` (страница `accountCheck`, Прочее), `ui/saveFile.ts`. Тесты: `tests/account-check.test.ts`. Подробности: `docs/ACCOUNT-CHECK.md`.
+
+## 9. Теги контрагентов (0.2.52)
+
+`core/tags.ts`: `setCounterpartyTags` (пакетная смена тега по умолчанию, журнал). Экран `ui/screens/Tags.tsx`: окно `CounterpartyWindow` (тег или «Без тега»).

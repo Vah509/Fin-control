@@ -81,7 +81,7 @@ function buildTodo(name: string, issues: CheckIssue[]): string[] {
   if (miss.length) out.push(`Загрузить выписки за месяцы: ${monthRanges([...new Set(miss)])}. Если счёта в то время не было, запустите проверку с года первой выписки.`)
   for (const i of by('DOC_NOT_BUILT')) out.push(`Встроить в учёт уже загруженную выписку (${i.message.replace(/^Выписка /, '').replace(/ не встроена в учёт$/, '')}): Выписки → выписка → «Встроить в учёт».`)
   if (n('ROWS_NOT_BUILT')) out.push(`Перестроить выписки с пропавшими строками (${months('ROWS_NOT_BUILT')}): ${n('ROWS_NOT_BUILT')} строк не попали в учёт.`)
-  for (const i of [...by('STATEMENT_MISMATCH'), ...by('CHAIN_BREAK')]) out.push(`Разобрать расхождение «${i.message}». После загрузки недостающих выписок проверьте снова; если выписок нет, создайте корректировку на эту сумму.`)
+  for (const i of [...by('STATEMENT_MISMATCH'), ...by('CHAIN_BREAK')]) out.push(`Разобрать расхождение: ${i.message}. Загрузите недостающие выписки и проверьте снова; если выписок нет, создайте корректировку на эту сумму.`)
   if (n('ORPHAN_ROW')) out.push(`Исправить операции, чья строка выписки пропала (${months('ORPHAN_ROW')}): ${n('ORPHAN_ROW')} шт.; проще всего перевстроить выписку.`)
   if (n('DUPLICATE_HASH')) out.push(`Удалить дубли операций (${months('DUPLICATE_HASH')}): ${n('DUPLICATE_HASH')} операций с одинаковым отпечатком.`)
   if (n('BAD_OPERATION')) out.push(`Исправить операции с неверной валютой или знаком суммы (${months('BAD_OPERATION')}): ${n('BAD_OPERATION')} шт.`)
@@ -172,8 +172,10 @@ export async function checkAccounts(ctx: CoreContext, accountIds: string[], from
       const da = localDateOf(a.atMs + 1, tz), db = localDateOf(b.atMs, tz)
       if (db < rs || da > re) continue
       const same = a.periodId === b.periodId && a.side === 'open' && b.side === 'close'
+      const sg = `${gap > 0 ? '+' : ''}${fm(gap)}`
+      const da2 = localDateOf(a.atMs, tz)
       add(same ? 'STATEMENT_MISMATCH' : 'CHAIN_BREAK', monthOf(db < re ? db : re),
-        same ? `Выписка ${ru(da)} – ${ru(db)}: расхождение ${fm(gap)}` : `Между точками остатка ${ru(da)} и ${ru(db)}: расхождение ${fm(gap)}`, gap)
+        `остаток на конец ${ru(da2)}: ${fm(a.balance)}; на конец ${ru(db)}: ${fm(b.balance)}; операций между датами на ${fm(moved)}; неучтено ${sg}${same ? ' (выписка не сходится сама с собой)' : ''}`, gap)
     }
     const invalid = pds.filter((p) => p.status === 'invalid')
     if (invalid.length) add('INVALID_PERIODS', null, `Недействительных периодов остатков: ${invalid.length}`, null, invalid.length)

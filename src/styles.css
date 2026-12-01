@@ -177,3 +177,10 @@ input:not([type=checkbox]):not([type=radio]), select {
 .acc.doc .acc-title { font-size: .95rem; }
 .acc.doc .acc-sum { font-size: .85rem; }
 .acc-date { font-size: .8em; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.tag-open { display: block; width: 100%; text-align: left; color: inherit; font: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+.card.tag-open { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 14px 16px; margin: 8px 0; }
+.cp-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0 10px 8px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; }
+.cp-row.changed { border-left-color: var(--accent); }
+.cp-row select { width: 100%; }
+.save-bar { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); background: var(--bg); padding: 10px 0; margin-top: 8px; }
+.save-bar .btn { width: 100%; }
