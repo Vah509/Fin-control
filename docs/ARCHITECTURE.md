@@ -80,3 +80,7 @@ SQL-проверки итерации 1 (90 штук, из старого спр
 ## 7. Развёртывание
 
 Cloudflare Pages собирает из репозитория; переменные `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. Вход один раз созданного пользователя Supabase; роль владельца берётся из `account_access`. Защита данных пока: RLS и вход; правила в коде защищают от ошибок, не от злоумышленника.
+
+## 8. Проверка счетов (0.2.50)
+
+Ядро: `core/accountCheck.ts` (`checkAccounts`, `CHECKS`), `core/accountCheckReport.ts` (Excel). Экран: `ui/screens/AccountCheck.tsx` (страница `accountCheck`, Прочее), `ui/saveFile.ts`. Тесты: `tests/account-check.test.ts`. Подробности: `docs/ACCOUNT-CHECK.md`.
