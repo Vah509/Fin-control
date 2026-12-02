@@ -39,18 +39,22 @@ export class MemoryStorage implements Storage {
     const ids = q.accountIds ?? (q.accountId ? [q.accountId] : null)
     const from = q.bookedFrom ? Date.parse(q.bookedFrom) : -Infinity
     const to = q.bookedTo ? Date.parse(q.bookedTo) : Infinity
-    return this.rows('transactions')
+    const paged = q.limit !== undefined
+    const cur = q.before ? { ms: Date.parse(q.before.bookedAt), id: q.before.id } : null
+    const found = this.rows('transactions')
       .filter((t) => {
         if (ids && !ids.includes(t.accountId)) return false
         const ms = Date.parse(t.bookedAt)
         if (ms < from || ms > to) return false
+        if (cur && !(ms < cur.ms || (ms === cur.ms && t.id < cur.id))) return false
         if (q.deletedOnly) { if (t.deletedAt === null) return false }
         else if (!q.includeDeleted && t.deletedAt !== null) return false
         if (q.isOpening !== undefined && t.isOpening !== q.isOpening) return false
         if (q.types && !q.types.includes(t.type)) return false
         return true
       })
-      .sort((a, b) => Date.parse(a.bookedAt) - Date.parse(b.bookedAt) || a.id.localeCompare(b.id))
+    if (paged) return found.sort((a, b) => Date.parse(b.bookedAt) - Date.parse(a.bookedAt) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)).slice(0, q.limit)
+    return found.sort((a, b) => Date.parse(a.bookedAt) - Date.parse(b.bookedAt) || a.id.localeCompare(b.id))
   }
 
   async listCheckpoints(q: CheckpointQuery = {}) {

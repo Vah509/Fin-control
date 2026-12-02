@@ -189,3 +189,12 @@ input:not([type=checkbox]):not([type=radio]), select {
 .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 16px; }
 .keypad .key { font-size: 28px; padding: 18px 0; }
 .cp-pick { padding: 12px 0; border-bottom: 1px solid var(--line); }
+
+/* Операции счёта (0.2.54): строка-аккордеон */
+.op { border-bottom: 1px solid var(--line); }
+.op:last-child { border-bottom: 0; }
+.op-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; background: none; color: inherit; text-align: left; font: inherit; }
+.op-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.op-plus { color: #1a8f4a; }
+.op-chev { color: var(--muted); width: 1em; text-align: center; }
+.op-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 4px; font-size: .9rem; overflow-wrap: anywhere; }

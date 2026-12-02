@@ -22,6 +22,7 @@ import { BaseCurrencyScreen } from './ui/screens/BaseCurrency'
 import { TagsScreen } from './ui/screens/Tags'
 import { AccountCheckScreen } from './ui/screens/AccountCheck'
 import { ManualOperationScreen } from './ui/screens/ManualOperation'
+import { AccountOperationsScreen } from './ui/screens/AccountOperations'
 import { EnterBalancesScreen } from './ui/screens/EnterBalances'
 import { HomeSettingsScreen } from './ui/screens/HomeSettings'
 import { AccountScreen } from './ui/screens/Account'
@@ -40,7 +41,7 @@ const TABS: { page: Page; label: string; icon: string }[] = [
 ]
 const TAB_OF: Record<Page, Page> = {
   home: 'home', balance: 'home', snapshot: 'snapshot', moves: 'more', statements: 'statements', statementNew: 'statements', statementTask: 'statements', statementAccount: 'statements', accounts: 'accounts',
-  more: 'more', accountCheck: 'more', manualIncome: 'accounts', manualExpense: 'accounts', periods: 'more', dump: 'more', settings: 'more', baseCurrency: 'more', homeSettings: 'more', accountsSettings: 'more', enterBalances: 'more', account: 'accounts', newAccount: 'accounts', imports: 'more', importNew: 'more', importJob: 'more', tags: 'more',
+  more: 'more', accountCheck: 'more', manualIncome: 'accounts', manualExpense: 'accounts', accountOps: 'accounts', periods: 'more', dump: 'more', settings: 'more', baseCurrency: 'more', homeSettings: 'more', accountsSettings: 'more', enterBalances: 'more', account: 'accounts', newAccount: 'accounts', imports: 'more', importNew: 'more', importJob: 'more', tags: 'more',
 }
 
 /** Ярлыки PWA: /?go=snapshot и /?go=balance. */
@@ -170,6 +171,7 @@ export function Shell({ db, ctx, initialRef, email }: { db: SupabaseClient; ctx:
           {page === 'accountCheck' && <AccountCheckScreen />}
           {page === 'manualIncome' && accountId && <ManualOperationScreen accountId={accountId} direction="income" />}
           {page === 'manualExpense' && accountId && <ManualOperationScreen accountId={accountId} direction="expense" />}
+          {page === 'accountOps' && accountId && <AccountOperationsScreen accountId={accountId} />}
           {page === 'homeSettings' && <HomeSettingsScreen />}
           {page === 'accountsSettings' && <AccountsSettingsScreen />}
           {page === 'enterBalances' && <EnterBalancesScreen />}

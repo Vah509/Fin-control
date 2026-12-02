@@ -94,6 +94,21 @@ export class SupabaseStorage implements Storage {
     await this.loadEnv()
     const ids = q.accountIds ?? (q.accountId ? [q.accountId] : null)
     if (ids && ids.length === 0) return []
+    if (q.limit !== undefined) {
+      let b = this.db.from('transactions').select('*')
+      if (ids) b = b.in('account_id', ids)
+      if (q.bookedFrom) b = b.gte('booked_at', q.bookedFrom)
+      if (q.bookedTo) b = b.lte('booked_at', q.bookedTo)
+      if (q.deletedOnly) b = b.not('deleted_at', 'is', null)
+      else if (!q.includeDeleted) b = b.is('deleted_at', null)
+      if (q.isOpening !== undefined) b = b.eq('is_opening', q.isOpening)
+      if (q.types?.length) b = b.in('type', q.types)
+      if (q.before) b = b.or(`booked_at.lt.${q.before.bookedAt},and(booked_at.eq.${q.before.bookedAt},id.lt.${q.before.id})`)
+      const { data, error } = await b.order('booked_at', { ascending: false }).order('id', { ascending: false }).limit(q.limit)
+      if (error) dbFail('чтение операций', error)
+      const env = this.env()
+      return ((data ?? []) as Row[]).map((r) => fromRow('transactions', r, env))
+    }
     const rows = await this.fetchAll(() => {
       let b = this.db.from('transactions').select('*')
       if (ids) b = b.in('account_id', ids)

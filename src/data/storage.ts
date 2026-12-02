@@ -21,6 +21,9 @@ export interface TransactionQuery {
   deletedOnly?: boolean
   isOpening?: boolean
   types?: TransactionType[]
+  /** Постраничная выдача (0.2.54): от новых к старым (booked_at, id по убыванию). Только записи строго старше курсора. `limit` включает этот режим. */
+  limit?: number
+  before?: { bookedAt: string; id: string }
 }
 export interface CheckpointQuery { accountIds?: string[]; asOfTo?: string }
 export interface IdentifierQuery { accountId?: string; valueHash?: string }
