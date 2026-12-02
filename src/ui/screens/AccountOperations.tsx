@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Transaction } from '../../data/types'
-import { listAccountOperations, type OperationsCursor } from '../../core'
+import { listAccountOperations, softDeleteTransaction, tagTree, updateTransaction, type OperationsCursor } from '../../core'
 import { useApp } from '../app'
 import { useLoad } from '../hooks'
-import { dateRu, errorText } from '../format'
+import { dateRu, errorText, localInputToIso, parseAmountInput, toLocalInput } from '../format'
 import { BackButton, Loading, Notice, Screen, useCurrencyFormat } from '../parts'
 
 const TYPE_TEXT = { income: 'Приход', expense: 'Расход', transfer: 'Перевод', fee: 'Комиссия', adjustment: 'Корректировка' } as const
@@ -24,12 +24,12 @@ function rawDescription(t: Transaction): string | null {
 
 /** Операции счёта: бесконечная прокрутка (по 50, курсор по дате и id), без периода. Строка раскрывается: тег, описание. */
 export function AccountOperationsScreen({ accountId }: { accountId: string }) {
-  const { ctx, ref, version } = useApp()
-  const { fmt } = useCurrencyFormat()
+  const { ctx, ref, version, bump } = useApp()
+  const { fmt, dec } = useCurrencyFormat()
   const account = ref.accounts.find((a) => a.id === accountId)
   const dict = useLoad(async () => {
     const [cps, tags, groups] = await Promise.all([ctx.storage.list('counterparties'), ctx.storage.list('tags'), ctx.storage.list('tagGroups')])
-    return { cps: new Map(cps.map((c) => [c.id, c])), tags: new Map(tags.map((t) => [t.id, t])), groups: new Map(groups.map((g) => [g.id, g.name])) }
+    return { cps: new Map(cps.map((c) => [c.id, c])), tags: new Map(tags.map((t) => [t.id, t])), groups: new Map(groups.map((g) => [g.id, g.name])), tree: tagTree(groups, tags) }
   }, [])
 
   const [items, setItems] = useState<Transaction[]>([])
@@ -37,6 +37,9 @@ export function AccountOperationsScreen({ accountId }: { accountId: string }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  const [edit, setEdit] = useState<{ id: string; amount: string; dt: string; comment: string; tag: string } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [actErr, setActErr] = useState<string | null>(null)
   const busy = useRef(false)
   const gen = useRef(0)
   const sentinel = useRef<HTMLDivElement | null>(null)
@@ -72,6 +75,25 @@ export function AccountOperationsScreen({ accountId }: { accountId: string }) {
     io.observe(el)
     return () => io.disconnect()
   }, [next, loadPage, items.length])
+
+  async function act(fn: () => Promise<unknown>) {
+    setSaving(true); setActErr(null)
+    try { await fn(); setEdit(null); setOpen(null); bump() } catch (e) { setActErr(errorText(e)) } finally { setSaving(false) }
+  }
+  function startEdit(t: Transaction) {
+    const d = dec(t.currencyKey)
+    setActErr(null)
+    setEdit({ id: t.id, amount: (Math.abs(t.amountMinor) / 10 ** d).toFixed(d).replace('.', ','), dt: toLocalInput(new Date(t.bookedAt)), comment: t.comment ?? '', tag: t.tagId ?? '' })
+  }
+  function saveEdit(t: Transaction) {
+    const e = edit!
+    const p = parseAmountInput(e.amount, dec(t.currencyKey))
+    if (!p || 'error' in p || p.minor <= 0) { setActErr(p && 'error' in p ? p.error : 'Введите сумму больше нуля'); return }
+    const iso = localInputToIso(e.dt)
+    if (!iso) { setActErr('Дата указана неверно'); return }
+    const sign = t.amountMinor < 0 ? -1 : 1
+    void act(() => updateTransaction(ctx, t.id, { amountMinor: sign * p.minor, bookedAt: iso, comment: e.comment.trim() || null, tagId: e.tag || null }))
+  }
 
   const back = <BackButton to="account" label="Счёт" />
   if (!account) return <Screen title="Операции" back={back}><Notice kind="info">Счёт не найден.</Notice></Screen>
@@ -111,6 +133,27 @@ export function AccountOperationsScreen({ accountId }: { accountId: string }) {
                     )}
                     {t.isOpening && <div className="row-sub">Начальная корректировка</div>}
                     {t.source === 'manual' && <div className="row-sub">Введено вручную</div>}
+                    {actErr && isOpen && <div className="box error" role="alert">{actErr}</div>}
+                    {edit?.id === t.id ? (
+                      <div className="form">
+                        <label>Сумма<input inputMode="decimal" value={edit.amount} onChange={(e) => setEdit({ ...edit, amount: e.target.value })} /></label>
+                        <label>Дата и время<input type="datetime-local" value={edit.dt} onChange={(e) => setEdit({ ...edit, dt: e.target.value })} /></label>
+                        <label>Тег (пусто = от контрагента)
+                          <select value={edit.tag} onChange={(e) => setEdit({ ...edit, tag: e.target.value })}>
+                            <option value="">— от контрагента —</option>
+                            {dict.data?.tree.map((x) => <optgroup key={x.group.id} label={x.group.name}>{x.tags.filter((g) => !g.archivedAt || g.id === edit.tag).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</optgroup>)}
+                          </select>
+                        </label>
+                        <label>Комментарий<input value={edit.comment} maxLength={500} onChange={(e) => setEdit({ ...edit, comment: e.target.value })} /></label>
+                        <button className="btn primary" disabled={saving} onClick={() => saveEdit(t)}>{saving ? 'Сохраняю…' : 'Сохранить'}</button>
+                        <button className="btn" disabled={saving} onClick={() => setEdit(null)}>Отмена</button>
+                      </div>
+                    ) : t.source === 'manual' && !t.isOpening ? (
+                      <div className="actions">
+                        <button className="btn" disabled={saving} onClick={() => startEdit(t)}>Изменить</button>
+                        <button className="btn" disabled={saving} onClick={() => { if (window.confirm('Удалить операцию? Остаток пересчитается.')) void act(() => softDeleteTransaction(ctx, t.id)) }}>Удалить</button>
+                      </div>
+                    ) : <div className="row-sub">Операции из выписок меняются через выписку.</div>}
                   </div>
                 )}
               </li>

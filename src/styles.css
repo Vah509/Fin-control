@@ -191,6 +191,7 @@ input:not([type=checkbox]):not([type=radio]), select {
 .cp-pick { padding: 12px 0; border-bottom: 1px solid var(--line); }
 
 /* Операции счёта (0.2.54): строка-аккордеон */
+.plain li.op { display: block; padding: 0; border-bottom: 1px solid var(--line); }
 .op { border-bottom: 1px solid var(--line); }
 .op:last-child { border-bottom: 0; }
 .op-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; background: none; color: inherit; text-align: left; font: inherit; }
