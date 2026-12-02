@@ -88,3 +88,7 @@ Cloudflare Pages собирает из репозитория; переменн�
 ## 9. Теги контрагентов (0.2.52)
 
 `core/tags.ts`: `setCounterpartyTags` (пакетная смена тега по умолчанию, журнал). Экран `ui/screens/Tags.tsx`: окно `CounterpartyWindow` (тег или «Без тега»).
+
+## 10. Ручная операция (0.2.53)
+
+`core/manualOperation.ts` (`createManualOperation`), экран `ui/screens/ManualOperation.tsx` (страницы `manualIncome`, `manualExpense`), клавиатура `ui/keypad.ts`.

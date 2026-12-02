@@ -93,6 +93,10 @@ export function AccountScreen({ accountId }: { accountId: string }) {
             )}
           </div>
           <div className="form">
+            <div className="actions">
+              <button className="btn" disabled={busy || !!account.archivedAt} onClick={() => go('manualIncome', { accountId: account.id })}>＋ Приход</button>
+              <button className="btn" disabled={busy || !!account.archivedAt} onClick={() => go('manualExpense', { accountId: account.id })}>− Расход</button>
+            </div>
             <button className="btn primary" disabled={busy} onClick={() => go('balance', { accountId: account.id })}>Ввести остаток</button>
             <button className="btn" disabled={busy} onClick={toggleArchive}>{account.archivedAt ? 'Вернуть из архива' : 'В архив'}</button>
           </div>

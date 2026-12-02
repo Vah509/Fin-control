@@ -184,3 +184,8 @@ input:not([type=checkbox]):not([type=radio]), select {
 .cp-row select { width: 100%; }
 .save-bar { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); background: var(--bg); padding: 10px 0; margin-top: 8px; }
 .save-bar .btn { width: 100%; }
+.amount-display { font-size: 44px; font-weight: 700; text-align: center; padding: 14px 0; word-break: break-all; }
+.amount-display.plus { color: var(--ok, #4caf50); }
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 16px; }
+.keypad .key { font-size: 28px; padding: 18px 0; }
+.cp-pick { padding: 12px 0; border-bottom: 1px solid var(--line); }
