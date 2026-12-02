@@ -4,6 +4,7 @@ import type { CoreContext } from './context'
 import { fail } from './errors'
 import { makeKey } from './keys'
 import { buildTransaction } from './transactions'
+import { normalizePercent, percentLabel, serviceAmountMinor } from './servicePercent'
 
 export interface ManualOperationInput {
   accountId: string
@@ -16,11 +17,13 @@ export interface ManualOperationInput {
   /** создать нового контрагента (если с таким названием уже есть, берётся он); tagId = его тег по умолчанию */
   newCounterparty?: { name: string; tagId: string | null }
   comment?: string | null
+  /** Только приход на счёт фирмы: процент услуги для этой операции. undefined = процент счёта; null или «0» = без услуги. */
+  servicePercent?: string | null
 }
 
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ')
 
-export async function createManualOperation(ctx: CoreContext, input: ManualOperationInput): Promise<{ transaction: Transaction; counterparty: Counterparty | null; counterpartyCreated: boolean }> {
+export async function createManualOperation(ctx: CoreContext, input: ManualOperationInput): Promise<{ transaction: Transaction; counterparty: Counterparty | null; counterpartyCreated: boolean; service: Transaction | null }> {
   if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) fail('INVALID_AMOUNT', 'сумма должна быть больше нуля')
   if (input.counterpartyId && input.newCounterparty) fail('INVALID_FIELD', 'укажите либо существующего, либо нового контрагента')
   const comment = input.comment ? norm(input.comment) : ''
@@ -53,6 +56,21 @@ export async function createManualOperation(ctx: CoreContext, input: ManualOpera
     accountId: input.accountId, counterpartyId: counterparty?.id ?? null, source: 'manual', bookedAt: input.bookedAt ?? ctx.now().toISOString(),
     type: input.direction, amountMinor: sign * input.amountMinor, comment: comment || null,
   })
-  await ctx.storage.applyBatch({ put: created && counterparty ? { counterparties: [counterparty], transactions: [transaction] } : { transactions: [transaction] } })
-  return { transaction, counterparty, counterpartyCreated: created }
+  // Услуга фирмы: только приход; минус = fee (удержание), плюс = дополнительный приход.
+  let service: Transaction | null = null
+  const acc = (await ctx.storage.list('accounts')).find((a) => a.id === input.accountId)
+  if (input.direction === 'income' && acc?.type === 'firm') {
+    let pct: string | null = null
+    try { pct = input.servicePercent === undefined ? normalizePercent(acc.servicePercent) : normalizePercent(input.servicePercent) } catch (e) { fail('INVALID_FIELD', (e as Error).message) }
+    const fee = pct ? serviceAmountMinor(input.amountMinor, pct) : 0
+    if (pct && fee !== 0) {
+      service = await buildTransaction(ctx, {
+        accountId: input.accountId, counterpartyId: null, source: 'manual', bookedAt: transaction.bookedAt,
+        type: fee < 0 ? 'fee' : 'income', amountMinor: fee, comment: `Услуга ${percentLabel(pct)}`,
+      })
+    }
+  }
+  const txs = service ? [transaction, service] : [transaction]
+  await ctx.storage.applyBatch({ put: created && counterparty ? { counterparties: [counterparty], transactions: txs } : { transactions: txs } })
+  return { transaction, counterparty, counterpartyCreated: created, service }
 }

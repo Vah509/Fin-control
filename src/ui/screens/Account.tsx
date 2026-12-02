@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { AccountType, TrackingMode } from '../../data/types'
-import { getSnapshot, moveAccount, resolveAppearance, setAccountArchived, updateAccount, writeAppearance, type ColorKey, type IconKey } from '../../core'
+import { getSnapshot, moveAccount, normalizePercent, resolveAppearance, setAccountArchived, updateAccount, writeAppearance, type ColorKey, type IconKey } from '../../core'
 import { useApp } from '../app'
 import { useLoad } from '../hooks'
 import { errorText, todayLocal } from '../format'
@@ -27,6 +27,7 @@ export function AccountScreen({ accountId }: { accountId: string }) {
   const [mode, setMode] = useState<TrackingMode>(account?.trackingMode ?? 'balance_and_movements')
   const [institutionId, setInstitutionId] = useState(account?.institutionId ?? '')
   const [holder, setHolder] = useState(account?.holder ?? '')
+  const [percent, setPercent] = useState(account?.servicePercent ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
@@ -48,7 +49,7 @@ export function AccountScreen({ accountId }: { accountId: string }) {
     const a = resolveAppearance(account!.appearance, account!.id, account!.type)
     setName(account!.name); setColor(a.color); setIcon(a.icon); setProjectId(account!.projectId)
     setType(account!.type); setCurrency(account!.currencyKey); setCountryKey(account!.countryKey); setMode(account!.trackingMode)
-    setInstitutionId(account!.institutionId ?? ''); setHolder(account!.holder ?? '')
+    setInstitutionId(account!.institutionId ?? ''); setHolder(account!.holder ?? ''); setPercent(account!.servicePercent ?? '')
     setError(null); setDone(null); setEditing(true)
   }
 
@@ -58,6 +59,7 @@ export function AccountScreen({ accountId }: { accountId: string }) {
       await updateAccount(ctx, acc.id, {
         name: name.trim(), type, currencyKey: currency, countryKey, trackingMode: mode,
         institutionId: institutionId || null, holder: holder.trim() || null,
+        servicePercent: type === 'firm' ? normalizePercent(percent) : null,
         appearance: writeAppearance(acc.appearance, { color, icon }),
       })
       if (projectId !== acc.projectId) await moveAccount(ctx, acc.id, projectId)
@@ -145,6 +147,12 @@ export function AccountScreen({ accountId }: { accountId: string }) {
           <label>Держатель (необязательно)
             <input value={holder} onChange={(e) => setHolder(e.target.value)} maxLength={60} />
           </label>
+          {type === 'firm' && (
+            <label>Процент услуги (необязательно)
+              <input inputMode="decimal" value={percent} placeholder="например −5 или 3" onChange={(e) => setPercent(e.target.value)} />
+              <span className="row-sub">Минус удерживает услугу из прихода, плюс добавляет. Считается при ручном приходе, на самой операции процент можно поправить.</span>
+            </label>
+          )}
           <div>
             <div className="label-small">Цвет и иконка</div>
             <AppearancePicker color={color} icon={icon} onColor={setColor} onIcon={setIcon} />

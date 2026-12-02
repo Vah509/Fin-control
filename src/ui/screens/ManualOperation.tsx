@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { createManualOperation, tagTree } from '../../core'
+import { createManualOperation, normalizePercent, percentLabel, serviceAmountMinor, tagTree } from '../../core'
 import type { Counterparty } from '../../data/types'
 import { useApp } from '../app'
 import { errorText, localInputToIso, parseAmountInput, toLocalInput } from '../format'
@@ -13,7 +13,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫']
 /** Ручной приход или расход: крупная клавиатура суммы, контрагент (найти или создать), комментарий, дата (по умолчанию сейчас). */
 export function ManualOperationScreen({ accountId, direction }: { accountId: string; direction: 'income' | 'expense' }) {
   const { ctx, ref, bump, back } = useApp()
-  const { code, dec } = useCurrencyFormat()
+  const { code, dec, fmt } = useCurrencyFormat()
   const account = ref.accounts.find((a) => a.id === accountId)
   const data = useLoad(async () => {
     const [cps, groups, tags] = await Promise.all([ctx.storage.list('counterparties'), ctx.storage.list('tagGroups'), ctx.storage.list('tags')])
@@ -26,6 +26,7 @@ export function ManualOperationScreen({ accountId, direction }: { accountId: str
   const [comment, setComment] = useState('')
   const [dateOpen, setDateOpen] = useState(false)
   const [dt, setDt] = useState(toLocalInput())
+  const [pctText, setPctText] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -37,6 +38,11 @@ export function ManualOperationScreen({ accountId, direction }: { accountId: str
   const query = q.trim()
   const matches = query && data.data ? data.data.cps.filter((c) => c.name.toLowerCase().includes(query.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 6) : []
   const exact = !!data.data?.cps.some((c) => c.name.toLowerCase() === query.toLowerCase())
+  const showService = isIncome && account.type === 'firm'
+  const pctValue = pctText ?? account.servicePercent ?? ''
+  let pct: string | null = null, pctErr: string | null = null
+  if (showService) { try { pct = normalizePercent(pctValue) } catch (e) { pctErr = errorText(e) } }
+  const fee = pct && minor > 0 ? serviceAmountMinor(minor, pct) : 0
   const tagName = (id: string | null) => (id ? data.data?.tags.find((t) => t.id === id)?.name ?? '' : '')
 
   async function save() {
@@ -48,6 +54,7 @@ export function ManualOperationScreen({ accountId, direction }: { accountId: str
         accountId, direction, amountMinor: minor, bookedAt: iso ?? undefined,
         ...(pick?.kind === 'existing' ? { counterpartyId: pick.cp.id } : pick?.kind === 'new' ? { newCounterparty: { name: pick.name, tagId: newTag || null } } : {}),
         comment: comment.trim() || null,
+        ...(showService ? { servicePercent: pctValue } : {}),
       })
       bump(); back('account')
     } catch (e) { setError(errorText(e)); setBusy(false) }
@@ -64,6 +71,16 @@ export function ManualOperationScreen({ accountId, direction }: { accountId: str
         ))}
       </div>
       {parsed && 'error' in parsed && <Notice kind="info">{parsed.error}</Notice>}
+
+      {showService && (
+        <div className="card">
+          <label className="form">Процент услуги
+            <input inputMode="decimal" value={pctValue} placeholder="0 = без услуги" onChange={(e) => setPctText(e.target.value)} />
+          </label>
+          {pctErr && <p className="warn-text">{pctErr}</p>}
+          {pct && fee !== 0 && <p className="muted">Услуга {percentLabel(pct)}: {fee > 0 ? '+' : '−'}{fmt(Math.abs(fee), account.currencyKey)} ({fee < 0 ? 'запись «комиссия»' : 'дополнительный приход'}). Итого на счёт: {fmt(minor + fee, account.currencyKey)}.</p>}
+        </div>
+      )}
 
       <div className="card">
         <p><b>Контрагент</b> <span className="muted">(необязательно)</span></p>
@@ -104,7 +121,7 @@ export function ManualOperationScreen({ accountId, direction }: { accountId: str
       {account.trackingMode === 'balance_and_movements' && <p className="muted">Операция будет помечена как ручная. Если позже загрузите выписку за этот период, удалите её, иначе она задвоится.</p>}
       {error && <ErrorBox text={error} />}
       <div className="save-bar">
-        <button className={`btn primary`} disabled={busy || minor <= 0} onClick={() => void save()}>{busy ? 'Сохраняю…' : `Сохранить ${isIncome ? 'приход' : 'расход'}`}</button>
+        <button className={`btn primary`} disabled={busy || minor <= 0 || !!pctErr} onClick={() => void save()}>{busy ? 'Сохраняю…' : `Сохранить ${isIncome ? 'приход' : 'расход'}`}</button>
       </div>
     </Screen>
   )

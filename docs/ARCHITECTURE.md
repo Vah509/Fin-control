@@ -94,3 +94,5 @@ Cloudflare Pages собирает из репозитория; переменн�
 `core/manualOperation.ts` (`createManualOperation`), экран `ui/screens/ManualOperation.tsx` (страницы `manualIncome`, `manualExpense`), клавиатура `ui/keypad.ts`.
 
 Операции счёта (0.2.54): `core/accountOperations.ts` (`listAccountOperations`, страница 50, курсор `{bookedAt, id}`), `TransactionQuery.limit/before` в `Storage` (память и Supabase), экран `ui/screens/AccountOperations.tsx` (страница `accountOps`, бесконечная прокрутка, аккордеон строки).
+
+Процент услуги фирмы (0.2.55): `core/servicePercent.ts` (`normalizePercent`, `serviceAmountMinor`, `percentLabel`), применяется в `createManualOperation` (вторая запись `fee` или `income`).
