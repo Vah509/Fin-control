@@ -10,7 +10,7 @@ import { ensureOwnCounterparties } from '../ownCounterparties'
 import type { Tag, TagGroup } from '../../data/types'
 import { addDays } from '../time'
 import { createTag, createTagGroup } from '../tags'
-import type { ParsedStatement } from './types'
+import type { CounterpartyKind, ParsedStatement } from './types'
 
 /** Строка колонки 1 файла контрагентов. */
 export interface CpGroup {
@@ -18,7 +18,7 @@ export interface CpGroup {
   text: string
   /** SEPA: IBAN контрагента без пробелов */
   iban: string | null
-  kind: 'card' | 'sepa' | 'other'
+  kind: CounterpartyKind
   /** перевод между своими картами: последние 4 цифры другой карты */
   ownLast4?: string
   rows: number
@@ -83,6 +83,9 @@ export async function recognizeGroups(ctx: CoreContext, groups: CpGroup[], date 
   const byId = new Map(cps.map((c) => [c.id, c]))
   const byName = new Map<string, string>()
   for (const i of ids) if (i.kind === 'statement_name' && i.value) byName.set(nameKey(i.value), i.counterpartyId)
+  const byCpName = new Map<string, string>()
+  for (const x of cps) if (x.kind !== 'own_account') byCpName.set(nameKey(x.name), x.id)
+  for (const x of cps) if (x.kind === 'own_account') byCpName.set(nameKey(x.name), x.id)
   const byHash = new Map<string, string>()
   for (const i of ids) if (i.kind === 'account_number' && i.valueHash) byHash.set(i.valueHash, i.counterpartyId)
   const c = ctx.crypto ?? null   // без ключей шифрования (пока так в приложении) опознание только по названию
@@ -92,6 +95,7 @@ export async function recognizeGroups(ctx: CoreContext, groups: CpGroup[], date 
     let id: string | undefined
     if (g.iban && c) id = byHash.get(await c.hmacHex(`account_number:${ibanKey(g.iban)}`))
     id ??= byName.get(nameKey(g.text))
+    if (!id && g.kind === 'xlsx') id = byCpName.get(nameKey(g.text))   // стандартный XLSX: имя контрагента из справочника
     out.push(id ? byId.get(id) ?? null : null)
   }
   return out

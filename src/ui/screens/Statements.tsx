@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createStatementTask, saveStatementFromTask, buildStatementAccountIntoLedger, removeStatementAccountFromLedger, deleteStatementDocument, buildDocumentWorkbook, documentFileName, deleteStatementTask, formatMinor, listStatementTasks, recordCounterpartyUpload, taskAccountsStatus, identifyStatementAccount, confirmAccountsRecognized, confirmCounterpartiesRecognized, taskStatement, updateTaskState } from '../../core'
 import {
-  acceptSimilar, applyCounterpartyFile, buildCounterpartyWorkbook, findSimilar, counterpartyStatus, extractPdfPages, parseSlspStatement, parseXlsxStatement, readCounterpartyWorkbook, reconcileAccount,
+  acceptSimilar, applyCounterpartyFile, buildCounterpartyWorkbook, buildOwnTemplate, validateOwnStatement, findSimilar, counterpartyStatus, extractPdfPages, parseSlspStatement, parseXlsxStatement, readCounterpartyWorkbook, reconcileAccount,
 } from '../../core/statements'
 import type { StatementTaskState } from '../../core'
 import type { Account, StatementDocAccount, StatementDocRow, StatementDocument, StatementTask } from '../../data/types'
@@ -45,9 +45,22 @@ function stepLabel(t: StatementTask): string {
 export function StatementsScreen() {
   const { ctx, go } = useApp()
   const tasks = useLoad(() => listStatementTasks(ctx), [])
+  const [tplMsg, setTplMsg] = useState<Msg>(null)
+  const [tplUrl, setTplUrl] = useState<string | null>(null)
+  async function template() {
+    setTplMsg(null)
+    try {
+      if (tplUrl) URL.revokeObjectURL(tplUrl)
+      setTplUrl(await saveFile('fin-control_шаблон.xlsx', await buildOwnTemplate(ctx), XLSX))
+      setTplMsg({ kind: 'ok', text: 'Шаблон готов: заполните лист «Операции», затем «Новая загрузка».' })
+    } catch (e) { setTplMsg({ kind: 'error', text: errorText(e) }) }
+  }
   return (
     <Screen title="Выписки">
       <button className="btn primary" disabled={!ctx.actor.isOwner} onClick={() => go('statementNew')}>Новая загрузка</button>
+      <button className="btn" onClick={() => void template()}>Скачать шаблон Excel</button>
+      {tplMsg && <Notice kind={tplMsg.kind === 'ok' ? 'ok' : 'warn'}>{tplMsg.text}</Notice>}
+      {tplUrl && <p className="muted"><a href={tplUrl} download="fin-control_шаблон.xlsx">Файл не скачался? Нажмите, чтобы сохранить</a></p>}
       {tasks.loading && <Loading />}
       {tasks.error && <ErrorBox text={tasks.error} onRetry={tasks.reload} />}
       {tasks.data && tasks.data.length === 0 && <p className="muted">Загрузок пока нет.</p>}
@@ -69,7 +82,7 @@ export function StatementsScreen() {
   )
 }
 
-const BANK_RU: Record<string, string> = { slsp: 'Slovenská sporiteľňa', privat: 'ПриватБанк', monobank: 'monobank' }
+const BANK_RU: Record<string, string> = { slsp: 'Slovenská sporiteľňa', privat: 'ПриватБанк', monobank: 'monobank', own: 'Шаблон Excel' }
 
 /** Сохранённые выписки (документы): аккордеон; раскрытие: раскладка по счетам, скачать XLSX, удалить. */
 function DocumentsList() {
@@ -181,6 +194,7 @@ export function StatementNewScreen() {
     try {
       if (!pdf.bytes.length) throw new Error('Файл пустой (0 байт). Выберите его ещё раз, лучше из «Загрузки».')
       const st = /\.xlsx?$/i.test(pdf.name) ? await parseXlsxStatement(pdf.bytes.slice()) : parseSlspStatement(await extractPdfPages(pdf.bytes.slice()))
+      if (st.bank === 'own') await validateOwnStatement(ctx, st)
       const task = await createStatementTask(ctx, st, pdf.name)
       bump()
       go('statementTask', { accountId: task.id })
@@ -190,7 +204,7 @@ export function StatementNewScreen() {
   return (
     <Screen title="Новая загрузка" back={<BackButton to="statements" label="Выписки" />}>
       <div className="card">
-        <p>Шаг 1. Выберите выписку: PDF Slovenská sporiteľňa или XLSX ПриватБанка / monobank. Разбор идёт на телефоне; сам PDF нигде не хранится, в базу попадает только разобранное без полных номеров.</p>
+        <p>Шаг 1. Выберите выписку: PDF Slovenská sporiteľňa, XLSX ПриватБанка / monobank или наш шаблон Excel (кнопка «Скачать шаблон Excel» на экране «Выписки»). Разбор идёт на телефоне; сам PDF нигде не хранится, в базу попадает только разобранное без полных номеров.</p>
         <input type="file" accept="application/pdf,.pdf,.xlsx,.xls" disabled={busy}
           onChange={(e) => { setMsg(null); void readPicked(e.target.files?.[0]).then(setPdf).catch((x) => setMsg({ kind: 'error', text: errorText(x) })) }} />
         {pdf && <p className="muted">Выбран: {pdf.name}</p>}

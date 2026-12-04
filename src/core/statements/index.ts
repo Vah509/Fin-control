@@ -8,3 +8,4 @@ export { collectCounterpartyGroups, recognizeGroups, applyCounterpartyFile, coun
 export type { CpGroup, CpFileRow, CpFileResult, CpStatus } from './counterparties'
 export { buildCounterpartyWorkbook, readCounterpartyWorkbook } from './cpWorkbook'
 export { acceptSimilar, findSimilar, similarity } from './similar'
+export { buildOwnTemplate, parseOwnStatement, validateOwnStatement, resolveOwnMarks, OWN_SHEETS } from './ownXlsx'

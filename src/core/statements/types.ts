@@ -2,7 +2,7 @@
 export interface PdfTextItem { str: string; x: number; y: number; w: number }
 export interface PdfPage { items: PdfTextItem[] }
 
-export type CounterpartyKind = 'card' | 'sepa' | 'other'
+export type CounterpartyKind = 'card' | 'sepa' | 'other' | 'xlsx'
 export interface StatementCounterparty {
   kind: CounterpartyKind
   /** карта: торговая точка (без даты); SEPA: «Názov protiúčtu»; иное: заголовок операции */
@@ -28,6 +28,10 @@ export interface StatementRow {
   cardMask: string | null
   /** категория банка (ПриватБанк), иначе не задана */
   category?: string
+  /** стандартный XLSX: «Группа › Тег», плановость (ключ или название) и комментарий строки; разрешаются при сохранении выписки */
+  tag?: string
+  planType?: string
+  comment?: string
   /** полный исходный текст операции одной строкой */
   description: string
   amountMinor: number
@@ -54,7 +58,7 @@ export interface StatementAccount {
   rows: StatementRow[]
 }
 
-export interface ParsedStatement { bank: 'slsp' | 'privat' | 'monobank'; accounts: StatementAccount[] }
+export interface ParsedStatement { bank: 'slsp' | 'privat' | 'monobank' | 'own'; accounts: StatementAccount[] }
 
 export interface Reconciliation {
   accountKey: string

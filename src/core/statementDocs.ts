@@ -1,11 +1,12 @@
 // Выписки как документы (docs/STATEMENT-DOCS.md, этап 1): сохранение разобранной выписки без записи операций в учёт,
 // проверка дублей по ключу строки, удаление документа, XLSX документа. Встраивание в учёт: этап 2.
-import type { Json, StatementDocAccount, StatementDocRow, StatementDocument, StatementTask } from '../data/types'
+import type { Json, RowMark, StatementDocAccount, StatementDocRow, StatementDocument, StatementTask } from '../data/types'
 import { auditEntry } from './audit'
 import type { CoreContext } from './context'
 import { fail } from './errors'
 import { readSettings } from './settings'
 import { findDbAccount, rowCounterparties } from './statements/compare'
+import { resolveOwnMarks } from './statements/ownXlsx'
 import { reconcileAccount } from './statements/reconcile'
 import { statementBookedAt } from './statements/write'
 import type { ParsedStatement } from './statements/types'
@@ -65,6 +66,8 @@ export async function saveStatementFromTask(ctx: CoreContext, taskId: string): P
   const docId = ctx.newId()
   const docAccounts: StatementDocAccount[] = []
   const docRows: StatementDocRow[] = []
+  const marks: RowMark[] = []
+  const ownMarks = await resolveOwnMarks(ctx, st)   // стандартный XLSX: теги, плановость, комментарии строк
   let duplicates = 0
   for (const a of st.accounts) {
     const dbAcc = findDbAccount(accounts, ids, a) ?? fail('NOT_FOUND', `счёт …${a.key} не найден в базе`)
@@ -77,6 +80,8 @@ export async function saveStatementFromTask(ctx: CoreContext, taskId: string): P
       const rowKey = await rowKeyOf(dbAcc.id, r.bookingDate, r.amountMinor, r.feeMinor, a.currency, r.description, nth)
       const dup = existing.get(`${dbAcc.id}|${rowKey}`) ?? null
       if (dup) duplicates++
+      const mk = ownMarks.get(`${a.key}|${r.n}`)
+      if (mk && !dup) marks.push({ id: ctx.newId(), accountId: dbAcc.id, rowKey, tagId: mk.tagId, planType: mk.planType, comment: mk.comment, updatedAt: now })
       docRows.push({
         id: ctx.newId(), documentId: docId, statementAccountId: saId, accountId: dbAcc.id, n: r.n,
         bookedAt: statementBookedAt(dbAcc, r.bookingDate, r.n, countries, settings), valueDate: r.valueDate,
@@ -101,7 +106,7 @@ export async function saveStatementFromTask(ctx: CoreContext, taskId: string): P
   }
   const next: StatementTask = { ...t, status: 'done', state: { ...s, operationsDone: true, writtenCount: 0, documentId: docId, savedAt: now, savedRows: docRows.length, savedDuplicates: duplicates } as unknown as Json, updatedAt: now }
   await store.applyBatch({
-    put: { statementDocuments: [document], statementAccounts: docAccounts, statementRows: docRows, statementTasks: [next] },
+    put: { statementDocuments: [document], statementAccounts: docAccounts, statementRows: docRows, statementTasks: [next], ...(marks.length ? { rowMarks: marks } : {}) },
     audit: [auditEntry(ctx, 'statement_saved', { tableName: 'statement_documents', recordId: docId, details: { rows: docRows.length, duplicates, accounts: st.accounts.map((a) => a.key) } })],
   })
   return { document, rows: docRows.length, duplicates }

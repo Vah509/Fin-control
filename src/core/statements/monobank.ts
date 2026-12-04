@@ -3,6 +3,7 @@
 // Кешбек в остаток не входит (информационная колонка). Комиссия: если остаток сходится без неё, она уже в сумме.
 import { fail } from '../errors'
 import { parseMinor } from '../money'
+import { parseOwnStatement } from './ownXlsx'
 import { parsePrivatStatement } from './privat'
 import type { ParsedStatement, StatementRow } from './types'
 
@@ -139,10 +140,12 @@ export async function parseMonobankStatement(bytes: Uint8Array): Promise<ParsedS
   }
 }
 
-/** Любой XLSX: сначала monobank, при чужой раскладке ПриватБанк. */
+/** Любой XLSX: сначала наш стандартный шаблон, затем monobank, при чужой раскладке ПриватБанк. */
 export async function parseXlsxStatement(bytes: Uint8Array): Promise<ParsedStatement> {
+  const unrec = (e: unknown) => (e as { code?: string }).code === 'STATEMENT_UNRECOGNIZED'
+  try { return await parseOwnStatement(bytes) } catch (e) { if (!unrec(e)) throw e }
   try { return await parseMonobankStatement(bytes) } catch (e) {
-    if ((e as { code?: string }).code !== 'STATEMENT_UNRECOGNIZED') throw e
+    if (!unrec(e)) throw e
     return parsePrivatStatement(bytes)
   }
 }
