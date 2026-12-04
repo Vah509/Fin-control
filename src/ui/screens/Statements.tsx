@@ -1,6 +1,7 @@
 // Выписки: список задач, новая загрузка (шаг 1), страница задачи (шаги 2 и далее). Задачи хранятся в базе.
 import { logEvent } from '../eventLog'
-import { prepareFile, releaseFile, deliverFile, type ReadyFile } from '../saveFile'
+import { prepareFile, releaseFile, type ReadyFile } from '../saveFile'
+import { FileActions } from '../FileActions'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createStatementTask, saveStatementFromTask, buildStatementAccountIntoLedger, removeStatementAccountFromLedger, deleteStatementDocument, buildDocumentWorkbook, documentFileName, deleteStatementTask, formatMinor, listStatementTasks, recordCounterpartyUpload, taskAccountsStatus, identifyStatementAccount, confirmAccountsRecognized, confirmCounterpartiesRecognized, taskStatement, updateTaskState } from '../../core'
@@ -51,7 +52,7 @@ export function StatementsScreen() {
       <button className="btn primary" disabled={!ctx.actor.isOwner} onClick={() => go('statementNew')}>Новая загрузка</button>
       <button className="btn" onClick={() => void template()}>Скачать шаблон Excel</button>
       {tplMsg && <Notice kind={tplMsg.kind === 'ok' ? 'ok' : 'warn'}>{tplMsg.text}</Notice>}
-      {tplUrl && <button className="btn primary" onClick={() => void deliverFile(tplUrl).then((e) => e && setTplMsg({ kind: 'error', text: e }))}>Сохранить / Поделиться: {tplUrl.name}</button>}
+      {tplUrl && <FileActions f={tplUrl} />}
       {tasks.loading && <Loading />}
       {tasks.error && <ErrorBox text={tasks.error} onRetry={tasks.reload} />}
       {tasks.data && tasks.data.length === 0 && <p className="muted">Загрузок пока нет.</p>}
@@ -162,7 +163,7 @@ function DocCard({ doc, accs, rows, dbAccs, onChanged }: {
             )
           })}
           <button className="btn" disabled={busy} onClick={() => void download()}>Скачать Excel</button>
-          {dl && <button className="btn primary" onClick={() => void deliverFile(dl)}>Сохранить / Поделиться: {dl.name}</button>}
+          {dl && <FileActions f={dl} />}
           <button className="btn" disabled={busy || !ctx.actor.isOwner} onClick={() => void remove()}>Удалить выписку</button>
           {msg && <Notice kind={msg.kind === 'ok' ? 'ok' : 'warn'}>{msg.text}</Notice>}
         </div>
@@ -302,7 +303,7 @@ function TaskView({ task, reload }: { task: StatementTask; reload: () => void })
     setDl({ step, f: prepareFile(name, bytes, XLSX) })
   }
   const dlLink = (step: number) => (dl && dl.step === step
-    ? <button className="btn primary" onClick={() => void deliverFile(dl.f)}>Сохранить / Поделиться: {dl.f.name}</button> : null)
+    ? <FileActions f={dl.f} /> : null)
   const auto = useRef<Set<string>>(new Set())
   const st = taskStatement(task)
   const state = task.state as StatementTaskState

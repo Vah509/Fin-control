@@ -4,7 +4,8 @@ import { useApp } from '../app'
 import { errorText } from '../format'
 import { useLoad } from '../hooks'
 import { logEvent } from '../eventLog'
-import { prepareFile, releaseFile, deliverFile, type ReadyFile } from '../saveFile'
+import { prepareFile, releaseFile, type ReadyFile } from '../saveFile'
+import { FileActions } from '../FileActions'
 import { BackButton, ErrorBox, Loading, Notice, Screen } from '../parts'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -128,7 +129,7 @@ export function AccountCheckScreen() {
               <button className="btn" onClick={() => setStep(2)}>Изменить период</button>
               <button className="btn primary" disabled={busy} onClick={() => void download()}>{busy ? 'Готовлю…' : 'Скачать Excel'}</button>
             </div>
-            {dl && <button className="btn primary" onClick={() => void deliverFile(dl).then((e) => e && setError(e))}>Сохранить / Поделиться: {dl.name}</button>}
+            {dl && <FileActions f={dl} />}
           </div>
           {report.accounts.map((a) => <AccountBlock key={a.accountId} a={a} />)}
         </>
