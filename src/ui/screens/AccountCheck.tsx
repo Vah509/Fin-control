@@ -3,6 +3,7 @@ import { buildCheckWorkbook, checkAccounts, checkFileName, monthRanges, type Acc
 import { useApp } from '../app'
 import { errorText } from '../format'
 import { useLoad } from '../hooks'
+import { logEvent } from '../eventLog'
 import { prepareFile, releaseFile, deliverFile, type ReadyFile } from '../saveFile'
 import { BackButton, ErrorBox, Loading, Notice, Screen } from '../parts'
 
@@ -68,7 +69,7 @@ export function AccountCheckScreen() {
   async function run() {
     setBusy(true); setError(null); setReport(null); setDl(null)
     try { setReport(await checkAccounts(ctx, list.filter((a) => chosen.includes(a.id)).map((a) => a.id), fromYear, to)); setStep(3) }
-    catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+    catch (e) { logEvent('error', `проверка счетов: ${errorText(e)}`); setError(errorText(e)) } finally { setBusy(false) }
   }
   async function download() {
     if (!report) return
@@ -76,7 +77,7 @@ export function AccountCheckScreen() {
     try {
       releaseFile(dl)
       setDl(prepareFile(checkFileName(report), await buildCheckWorkbook(report), XLSX))
-    } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+    } catch (e) { logEvent('error', `Excel проверки: ${errorText(e)}`); setError(errorText(e)) } finally { setBusy(false) }
   }
 
   return (

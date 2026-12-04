@@ -20,6 +20,7 @@ export function MoreScreen() {
         <li><button className="menu-item" onClick={() => go('imports')}>Загрузка выписок</button></li>
         <li><button className="menu-item" onClick={() => go('accountCheck')}>Проверка счетов</button></li>
         <li><button className="menu-item" onClick={() => go('tagCheck')}>Проверка тегов</button></li>
+        <li><button className="menu-item" onClick={() => go('eventLog')}>Журнал событий</button></li>
         <li><button className="menu-item" onClick={() => go('dump')}>Выгрузка и загрузка JSON</button></li>
       </ul>
       <div className="card">

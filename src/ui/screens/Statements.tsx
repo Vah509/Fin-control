@@ -1,4 +1,5 @@
 // Выписки: список задач, новая загрузка (шаг 1), страница задачи (шаги 2 и далее). Задачи хранятся в базе.
+import { logEvent } from '../eventLog'
 import { prepareFile, releaseFile, deliverFile, type ReadyFile } from '../saveFile'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -20,7 +21,9 @@ interface Picked { name: string; bytes: Uint8Array }
 // Файл читается в память сразу при выборе (на Android иначе бывает «0 байт»); поле выбора не очищается.
 async function readPicked(file: File | undefined): Promise<Picked | null> {
   if (!file) return null
-  return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  logEvent(bytes.length ? 'info' : 'error', `выбран файл: ${file.name.split('.').pop()}, ${bytes.length} байт`)
+  return { name: file.name, bytes }
 }
 
 function stepLabel(t: StatementTask): string {
@@ -113,7 +116,7 @@ function DocCard({ doc, accs, rows, dbAccs, onChanged }: {
       const name = documentFileName(doc)
       releaseFile(dl)
       setDl(prepareFile(name, await buildDocumentWorkbook(ctx, doc.id), XLSX))
-    } catch (e) { setMsg({ kind: 'error', text: errorText(e) }) } finally { setBusy(false) }
+    } catch (e) { logEvent('error', `выписка: ${errorText(e)}`); setMsg({ kind: 'error', text: errorText(e) }) } finally { setBusy(false) }
   }
   async function ledger(a: StatementDocAccount) {
     setBusy(true); setMsg(null)
@@ -314,7 +317,7 @@ function TaskView({ task, reload }: { task: StatementTask; reload: () => void })
 
   async function run(fn: () => Promise<string>) {
     setBusy(true); setMsg(null)
-    try { setMsg({ kind: 'ok', text: await fn() }); reload() } catch (e) { setMsg({ kind: 'error', text: errorText(e) }) } finally { setBusy(false) }
+    try { setMsg({ kind: 'ok', text: await fn() }); reload() } catch (e) { logEvent('error', `шаг задачи: ${errorText(e)}`); setMsg({ kind: 'error', text: errorText(e) }) } finally { setBusy(false) }
   }
 
   // Автопереходы: счета опознаны → шаг 3; контрагенты опознаны → шаг 4 («Сохранить выписку»).
