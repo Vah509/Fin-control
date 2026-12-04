@@ -3,7 +3,7 @@ import { buildCheckWorkbook, checkAccounts, checkFileName, monthRanges, type Acc
 import { useApp } from '../app'
 import { errorText } from '../format'
 import { useLoad } from '../hooks'
-import { saveFile } from '../saveFile'
+import { prepareFile, releaseFile, deliverFile, type ReadyFile } from '../saveFile'
 import { BackButton, ErrorBox, Loading, Notice, Screen } from '../parts'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -54,7 +54,7 @@ export function AccountCheckScreen() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [report, setReport] = useState<CheckReport | null>(null)
-  const [dl, setDl] = useState<{ name: string; url: string } | null>(null)
+  const [dl, setDl] = useState<ReadyFile | null>(null)
   const list = ref.accounts.filter((a) => !a.archivedAt)
   const periods = useLoad(() => ctx.storage.list('balancePeriods'), [])
   const firstYear = (() => {
@@ -74,10 +74,8 @@ export function AccountCheckScreen() {
     if (!report) return
     setBusy(true); setError(null)
     try {
-      if (dl) URL.revokeObjectURL(dl.url)
-      const name = checkFileName(report)
-      const url = await saveFile(name, await buildCheckWorkbook(report), XLSX)
-      setDl(url ? { name, url } : null)
+      releaseFile(dl)
+      setDl(prepareFile(checkFileName(report), await buildCheckWorkbook(report), XLSX))
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
 
@@ -129,7 +127,7 @@ export function AccountCheckScreen() {
               <button className="btn" onClick={() => setStep(2)}>Изменить период</button>
               <button className="btn primary" disabled={busy} onClick={() => void download()}>{busy ? 'Готовлю…' : 'Скачать Excel'}</button>
             </div>
-            {dl && <a className="btn" href={dl.url} download={dl.name}>Файл не скачался? Нажмите, чтобы сохранить: {dl.name}</a>}
+            {dl && <button className="btn primary" onClick={() => void deliverFile(dl).then((e) => e && setError(e))}>Сохранить / Поделиться: {dl.name}</button>}
           </div>
           {report.accounts.map((a) => <AccountBlock key={a.accountId} a={a} />)}
         </>

@@ -1,4 +1,5 @@
 // Выписки: список задач, новая загрузка (шаг 1), страница задачи (шаги 2 и далее). Задачи хранятся в базе.
+import { prepareFile, releaseFile, deliverFile, type ReadyFile } from '../saveFile'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createStatementTask, saveStatementFromTask, buildStatementAccountIntoLedger, removeStatementAccountFromLedger, deleteStatementDocument, buildDocumentWorkbook, documentFileName, deleteStatementTask, formatMinor, listStatementTasks, recordCounterpartyUpload, taskAccountsStatus, identifyStatementAccount, confirmAccountsRecognized, confirmCounterpartiesRecognized, taskStatement, updateTaskState } from '../../core'
@@ -15,19 +16,6 @@ import { BackButton, ErrorBox, Loading, Notice, Screen } from '../parts'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 type Msg = { kind: 'ok' | 'error'; text: string } | null
 interface Picked { name: string; bytes: Uint8Array }
-
-/** Отдаёт файл: через «Поделиться» (если разрешено), иначе обычным скачиванием. Возвращает ссылку для ручного сохранения: автоскачивание после долгой сборки файла браузер иногда молча блокирует. */
-async function saveFile(name: string, bytes: Uint8Array, type: string): Promise<string | null> {
-  const file = new File([bytes as BlobPart], name, { type })
-  if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: name }); return null } catch (e) { if ((e as Error).name === 'AbortError') return null }
-  }
-  const url = URL.createObjectURL(file)
-  const a = document.createElement('a')
-  a.href = url; a.download = name
-  document.body.appendChild(a); a.click(); a.remove()
-  return url
-}
 
 // Файл читается в память сразу при выборе (на Android иначе бывает «0 байт»); поле выбора не очищается.
 async function readPicked(file: File | undefined): Promise<Picked | null> {
@@ -46,12 +34,12 @@ export function StatementsScreen() {
   const { ctx, go } = useApp()
   const tasks = useLoad(() => listStatementTasks(ctx), [])
   const [tplMsg, setTplMsg] = useState<Msg>(null)
-  const [tplUrl, setTplUrl] = useState<string | null>(null)
+  const [tplUrl, setTplUrl] = useState<ReadyFile | null>(null)
   async function template() {
     setTplMsg(null)
     try {
-      if (tplUrl) URL.revokeObjectURL(tplUrl)
-      setTplUrl(await saveFile('fin-control_шаблон.xlsx', await buildOwnTemplate(ctx), XLSX))
+      releaseFile(tplUrl)
+      setTplUrl(prepareFile('fin-control_шаблон.xlsx', await buildOwnTemplate(ctx), XLSX))
       setTplMsg({ kind: 'ok', text: 'Шаблон готов: заполните лист «Операции», затем «Новая загрузка».' })
     } catch (e) { setTplMsg({ kind: 'error', text: errorText(e) }) }
   }
@@ -60,7 +48,7 @@ export function StatementsScreen() {
       <button className="btn primary" disabled={!ctx.actor.isOwner} onClick={() => go('statementNew')}>Новая загрузка</button>
       <button className="btn" onClick={() => void template()}>Скачать шаблон Excel</button>
       {tplMsg && <Notice kind={tplMsg.kind === 'ok' ? 'ok' : 'warn'}>{tplMsg.text}</Notice>}
-      {tplUrl && <p className="muted"><a href={tplUrl} download="fin-control_шаблон.xlsx">Файл не скачался? Нажмите, чтобы сохранить</a></p>}
+      {tplUrl && <button className="btn primary" onClick={() => void deliverFile(tplUrl).then((e) => e && setTplMsg({ kind: 'error', text: e }))}>Сохранить / Поделиться: {tplUrl.name}</button>}
       {tasks.loading && <Loading />}
       {tasks.error && <ErrorBox text={tasks.error} onRetry={tasks.reload} />}
       {tasks.data && tasks.data.length === 0 && <p className="muted">Загрузок пока нет.</p>}
@@ -113,7 +101,7 @@ function DocCard({ doc, accs, rows, dbAccs, onChanged }: {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<Msg>(null)
-  const [dl, setDl] = useState<{ name: string; url: string } | null>(null)
+  const [dl, setDl] = useState<ReadyFile | null>(null)
   const bank = BANK_RU[doc.bank] ?? doc.bank
   const short = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`
   const period = doc.periodStart && doc.periodEnd ? `${short(doc.periodStart)}–${short(doc.periodEnd)}` : short(doc.createdAt.slice(0, 10))
@@ -123,9 +111,8 @@ function DocCard({ doc, accs, rows, dbAccs, onChanged }: {
     setBusy(true); setMsg(null)
     try {
       const name = documentFileName(doc)
-      if (dl) URL.revokeObjectURL(dl.url)
-      const url = await saveFile(name, await buildDocumentWorkbook(ctx, doc.id), XLSX)
-      setDl(url ? { name, url } : null)
+      releaseFile(dl)
+      setDl(prepareFile(name, await buildDocumentWorkbook(ctx, doc.id), XLSX))
     } catch (e) { setMsg({ kind: 'error', text: errorText(e) }) } finally { setBusy(false) }
   }
   async function ledger(a: StatementDocAccount) {
@@ -172,7 +159,7 @@ function DocCard({ doc, accs, rows, dbAccs, onChanged }: {
             )
           })}
           <button className="btn" disabled={busy} onClick={() => void download()}>Скачать Excel</button>
-          {dl && <a className="btn" href={dl.url} download={dl.name}>Файл не скачался? Нажмите, чтобы сохранить: {dl.name}</a>}
+          {dl && <button className="btn primary" onClick={() => void deliverFile(dl)}>Сохранить / Поделиться: {dl.name}</button>}
           <button className="btn" disabled={busy || !ctx.actor.isOwner} onClick={() => void remove()}>Удалить выписку</button>
           {msg && <Notice kind={msg.kind === 'ok' ? 'ok' : 'warn'}>{msg.text}</Notice>}
         </div>
@@ -306,14 +293,13 @@ function TaskView({ task, reload }: { task: StatementTask; reload: () => void })
   const [msg, setMsg] = useState<Msg>(null)
   const [xlsx, setXlsx] = useState<Picked | null>(null)
   const [openMap, setOpenMap] = useState<Record<number, boolean>>({})
-  const [dl, setDl] = useState<{ step: number; name: string; url: string } | null>(null)
+  const [dl, setDl] = useState<{ step: number; f: ReadyFile } | null>(null)
   const deliver = async (step: number, name: string, bytes: Uint8Array) => {
-    if (dl) URL.revokeObjectURL(dl.url)
-    const url = await saveFile(name, bytes, XLSX)
-    setDl(url ? { step, name, url } : null)
+    if (dl) releaseFile(dl.f)
+    setDl({ step, f: prepareFile(name, bytes, XLSX) })
   }
   const dlLink = (step: number) => (dl && dl.step === step
-    ? <a className="btn" href={dl.url} download={dl.name}>Файл не скачался? Нажмите, чтобы сохранить: {dl.name}</a> : null)
+    ? <button className="btn primary" onClick={() => void deliverFile(dl.f)}>Сохранить / Поделиться: {dl.f.name}</button> : null)
   const auto = useRef<Set<string>>(new Set())
   const st = taskStatement(task)
   const state = task.state as StatementTaskState
