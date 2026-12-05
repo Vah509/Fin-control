@@ -79,34 +79,49 @@ const BANK_RU: Record<string, string> = { slsp: 'Slovenská sporiteľňa', priva
 /** Сохранённые выписки (документы): аккордеон; раскрытие: раскладка по счетам, скачать XLSX, удалить. */
 function DocumentsList() {
   const { ctx } = useApp()
+  const [openId, setOpenId] = useState<string | null>(null)
   const data = useLoad(async () => {
     const s = ctx.storage
     const [documents, accounts, rows, dbAccs] = await Promise.all([s.list('statementDocuments'), s.list('statementAccounts'), s.list('statementRows'), s.list('accounts')])
-    return { documents: [...documents].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), accounts, rows, dbAccs }
+    return { documents, accounts, rows, dbAccs }
   }, [])
+  const groups = data.data ? groupDocumentsByBank(data.data.documents) : []
   return (
     <>
       <h3>Сохранённые выписки</h3>
       {data.loading && <Loading />}
       {data.error && <ErrorBox text={data.error} onRetry={data.reload} />}
       {data.data && data.data.documents.length === 0 && <p className="muted">Сохранённых выписок пока нет.</p>}
-      {data.data && data.data.documents.map((d) => (
-        <DocCard key={d.id} doc={d} accs={data.data!.accounts.filter((a) => a.documentId === d.id)} rows={data.data!.rows.filter((r) => r.documentId === d.id)}
-          dbAccs={data.data!.dbAccs} onChanged={data.reload} />
+      {groups.map((g) => (
+        <section key={g.bank}>
+          <h4 className="bank-title">{g.title}</h4>
+          {g.docs.map((d) => (
+            <DocCard key={d.id} doc={d} accs={data.data!.accounts.filter((a) => a.documentId === d.id)} rows={data.data!.rows.filter((r) => r.documentId === d.id)}
+              dbAccs={data.data!.dbAccs} onChanged={data.reload} open={openId === d.id} onToggle={() => setOpenId(openId === d.id ? null : d.id)} />
+          ))}
+        </section>
       ))}
     </>
   )
 }
 
-function DocCard({ doc, accs, rows, dbAccs, onChanged }: {
-  doc: StatementDocument; accs: StatementDocAccount[]; rows: StatementDocRow[]; dbAccs: Account[]; onChanged: () => void
+/** Выписки по банкам: банки по алфавиту, внутри банка свежие сверху (по концу периода). */
+export function groupDocumentsByBank(docs: StatementDocument[]): { bank: string; title: string; docs: StatementDocument[] }[] {
+  const by = new Map<string, StatementDocument[]>()
+  for (const d of docs) by.set(d.bank, [...(by.get(d.bank) ?? []), d])
+  const date = (d: StatementDocument) => d.periodEnd ?? d.createdAt.slice(0, 10)
+  return [...by.entries()]
+    .map(([bank, list]) => ({ bank, title: BANK_RU[bank] ?? bank, docs: [...list].sort((a, b) => date(b).localeCompare(date(a)) || b.createdAt.localeCompare(a.createdAt)) }))
+    .sort((a, b) => a.title.localeCompare(b.title, 'ru'))
+}
+
+function DocCard({ doc, accs, rows, dbAccs, onChanged, open, onToggle }: {
+  doc: StatementDocument; accs: StatementDocAccount[]; rows: StatementDocRow[]; dbAccs: Account[]; onChanged: () => void; open: boolean; onToggle: () => void
 }) {
   const { ctx, bump } = useApp()
-  const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<Msg>(null)
   const [dl, setDl] = useState<ReadyFile | null>(null)
-  const bank = BANK_RU[doc.bank] ?? doc.bank
   const short = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`
   const period = doc.periodStart && doc.periodEnd ? `${short(doc.periodStart)}–${short(doc.periodEnd)}` : short(doc.createdAt.slice(0, 10))
   const builtIn = accs.filter((a) => a.builtInAt).length
@@ -141,8 +156,8 @@ function DocCard({ doc, accs, rows, dbAccs, onChanged }: {
   return (
     <div className={`acc doc${accs.length > 0 && builtIn === accs.length ? ' done' : ''}`}>
       <div className="acc-head">
-        <button type="button" className="acc-main" onClick={() => setOpen(!open)} aria-expanded={open}>
-          <span className="acc-text"><span className="acc-title">{bank} <span className="acc-date">{period}</span></span><span className="acc-sum">{sub}</span></span>
+        <button type="button" className="acc-main" onClick={onToggle} aria-expanded={open}>
+          <span className="acc-text"><span className="acc-title">{period}</span><span className="acc-sum">{sub}</span></span>
           <span className="acc-chev">{open ? '▾' : '▸'}</span>
         </button>
       </div>

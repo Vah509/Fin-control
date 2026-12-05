@@ -118,7 +118,7 @@ export function BalanceScreen({ initialAccountId }: { initialAccountId?: string 
         )}
 
         <label>Примечание (необязательно)
-          <input value={note} onChange={(e) => setNote(e.target.value)} />
+          <textarea className="note" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
 
         {error && <div className="box error" role="alert">{error}</div>}

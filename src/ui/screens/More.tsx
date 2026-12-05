@@ -17,7 +17,6 @@ export function MoreScreen() {
         <li><button className="menu-item" onClick={() => go('tags')}>Теги</button></li>
         <li><button className="menu-item" onClick={() => go('settings')}>Настройки</button></li>
         <li><button className="menu-item" onClick={() => go('periods')}>Закрытие периодов{lockText && <span className="row-sub">{lockText}</span>}</button></li>
-        <li><button className="menu-item" onClick={() => go('imports')}>Загрузка выписок</button></li>
         <li><button className="menu-item" onClick={() => go('accountCheck')}>Проверка счетов</button></li>
         <li><button className="menu-item" onClick={() => go('tagCheck')}>Проверка тегов</button></li>
         <li><button className="menu-item" onClick={() => go('eventLog')}>Журнал событий</button></li>

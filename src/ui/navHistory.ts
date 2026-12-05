@@ -2,7 +2,7 @@
 import type { Page } from './app'
 
 export const PAGES: readonly Page[] = [
-  'home', 'snapshot', 'moves', 'statements', 'statementNew', 'statementTask', 'statementAccount', 'accounts', 'more', 'balance', 'periods', 'dump', 'settings', 'baseCurrency', 'homeSettings', 'accountsSettings', 'account', 'newAccount', 'imports', 'importNew', 'importJob', 'tags', 'accountCheck', 'manualIncome', 'manualExpense', 'accountOps', 'tagCheck', 'eventLog',
+  'home', 'snapshot', 'moves', 'statements', 'statementNew', 'statementTask', 'statementAccount', 'accounts', 'more', 'balance', 'periods', 'dump', 'settings', 'baseCurrency', 'homeSettings', 'accountsSettings', 'account', 'newAccount', 'tags', 'accountCheck', 'manualIncome', 'manualExpense', 'accountOps', 'tagCheck', 'eventLog',
 ]
 
 /** Состояние, которое лежит в записи истории браузера. `idx` = номер записи внутри приложения (0 = первая). */

@@ -112,7 +112,7 @@ export function ManualOperationScreen({ accountId, direction }: { accountId: str
       </div>
 
       <label className="form">Комментарий <span className="muted">(необязательно)</span>
-        <input value={comment} maxLength={500} placeholder="Например: кофе с собой" onChange={(e) => setComment(e.target.value)} />
+        <textarea className="note" rows={3} value={comment} maxLength={500} placeholder="Например: покупка телефона" onChange={(e) => setComment(e.target.value)} />
       </label>
       <p className="muted">
         Дата: {dateOpen ? '' : 'сейчас '}

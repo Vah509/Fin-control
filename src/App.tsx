@@ -29,7 +29,6 @@ import { EnterBalancesScreen } from './ui/screens/EnterBalances'
 import { HomeSettingsScreen } from './ui/screens/HomeSettings'
 import { AccountScreen } from './ui/screens/Account'
 import { NewAccountScreen } from './ui/screens/NewAccount'
-import { ImportsScreen, ImportNewScreen, ImportJobScreen } from './ui/screens/Imports'
 import { ErrorBox, Loading } from './ui/parts'
 import { canGoBack, readNavState } from './ui/navHistory'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
@@ -43,7 +42,7 @@ const TABS: { page: Page; label: string; icon: string }[] = [
 ]
 const TAB_OF: Record<Page, Page> = {
   home: 'home', balance: 'home', snapshot: 'snapshot', moves: 'more', statements: 'statements', statementNew: 'statements', statementTask: 'statements', statementAccount: 'statements', accounts: 'accounts',
-  more: 'more', accountCheck: 'more', tagCheck: 'more', eventLog: 'more', manualIncome: 'accounts', manualExpense: 'accounts', accountOps: 'accounts', periods: 'more', dump: 'more', settings: 'more', baseCurrency: 'more', homeSettings: 'more', accountsSettings: 'more', enterBalances: 'more', account: 'accounts', newAccount: 'accounts', imports: 'more', importNew: 'more', importJob: 'more', tags: 'more',
+  more: 'more', imports: 'more', importNew: 'more', importJob: 'more', accountCheck: 'more', tagCheck: 'more', eventLog: 'more', manualIncome: 'accounts', manualExpense: 'accounts', accountOps: 'accounts', periods: 'more', dump: 'more', settings: 'more', baseCurrency: 'more', homeSettings: 'more', accountsSettings: 'more', enterBalances: 'more', account: 'accounts', newAccount: 'accounts', tags: 'more',
 }
 
 /** Ярлыки PWA: /?go=snapshot и /?go=balance. */
@@ -181,9 +180,6 @@ export function Shell({ db, ctx, initialRef, email }: { db: SupabaseClient; ctx:
           {page === 'enterBalances' && <EnterBalancesScreen />}
           {page === 'account' && accountId && <AccountScreen accountId={accountId} />}
           {page === 'newAccount' && <NewAccountScreen />}
-          {page === 'imports' && <ImportsScreen />}
-          {page === 'importNew' && <ImportNewScreen />}
-          {page === 'importJob' && accountId && <ImportJobScreen jobId={accountId} />}
         </main>
         <nav className="tabs" aria-label="Разделы">
           {TABS.map((t) => (

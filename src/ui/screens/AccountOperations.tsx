@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { Transaction } from '../../data/types'
 import { listAccountOperations, softDeleteTransaction, tagTree, updateTransaction, type OperationsCursor } from '../../core'
 import { useApp } from '../app'
@@ -15,6 +15,12 @@ function timeRu(iso: string): string {
 function dayOf(iso: string): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? iso : dateRu(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)
+}
+const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь']
+/** Заголовок месяца для списка операций: «ноябрь 2026». */
+export function monthTitle(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`
 }
 function rawDescription(t: Transaction): string | null {
   const r = t.raw
@@ -105,7 +111,9 @@ export function AccountOperationsScreen({ accountId }: { accountId: string }) {
       {!loading && !error && items.length === 0 && <p className="muted pad">Операций нет.</p>}
       {items.length > 0 && (
         <ul className="plain rows">
-          {items.map((t) => {
+          {items.map((t, i) => {
+            const month = monthTitle(t.bookedAt)
+            const newMonth = i === 0 || month !== monthTitle(items[i - 1]!.bookedAt)
             const cp = t.counterpartyId ? dict.data?.cps.get(t.counterpartyId) : undefined
             const tag = dict.data?.tags.get(t.tagId ?? cp?.defaultTagId ?? '')
             const group = tag ? dict.data?.groups.get(tag.groupId) : undefined
@@ -113,7 +121,9 @@ export function AccountOperationsScreen({ accountId }: { accountId: string }) {
             const isOpen = open === t.id
             const title = cp?.name ?? (t.isOpening ? 'Стартовый остаток' : TYPE_TEXT[t.type])
             return (
-              <li key={t.id} className="op">
+              <Fragment key={t.id}>
+              {newMonth && <li className="month-head">{month}</li>}
+              <li className="op">
                 <button className="op-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : t.id)}>
                   <span className="op-main">
                     <span className="row-title">{title}</span>
@@ -144,7 +154,7 @@ export function AccountOperationsScreen({ accountId }: { accountId: string }) {
                             {dict.data?.tree.map((x) => <optgroup key={x.group.id} label={x.group.name}>{x.tags.filter((g) => !g.archivedAt || g.id === edit.tag).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</optgroup>)}
                           </select>
                         </label>
-                        <label>Комментарий<input value={edit.comment} maxLength={500} onChange={(e) => setEdit({ ...edit, comment: e.target.value })} /></label>
+                        <label>Комментарий<textarea className="note" rows={3} value={edit.comment} maxLength={500} onChange={(e) => setEdit({ ...edit, comment: e.target.value })} /></label>
                         <button className="btn primary" disabled={saving} onClick={() => saveEdit(t)}>{saving ? 'Сохраняю…' : 'Сохранить'}</button>
                         <button className="btn" disabled={saving} onClick={() => setEdit(null)}>Отмена</button>
                       </div>
@@ -157,6 +167,7 @@ export function AccountOperationsScreen({ accountId }: { accountId: string }) {
                   </div>
                 )}
               </li>
+              </Fragment>
             )
           })}
         </ul>

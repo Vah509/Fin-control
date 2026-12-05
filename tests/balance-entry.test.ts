@@ -47,3 +47,15 @@ describe('форма ввода остатка', () => {
     expect(await code(commitBalanceEntry(ctx, { accountId: ID.space, asOf: '2026-10-15T10:00:00Z', newBalanceMinor: 0 }))).toBe('PERIOD_LOCKED')
   })
 })
+
+describe('тег «Введение остатка»', () => {
+  it('корректировка при вводе остатка получает тег; тег создаётся один раз', async () => {
+    const { ctx, storage } = await setup()
+    const r1 = await commitBalanceEntry(ctx, { accountId: ID.parents, asOf: '2026-10-01T10:00:00Z', newBalanceMinor: 35000 })
+    const r2 = await commitBalanceEntry(ctx, { accountId: ID.parents, asOf: '2026-10-15T10:00:00Z', newBalanceMinor: 30000 })
+    expect(r1.adjustment!.tagId).toBeTruthy()
+    expect(r2.adjustment!.tagId).toBe(r1.adjustment!.tagId)
+    const tags = (await storage.list('tags')).filter((t) => t.name === 'Введение остатка')
+    expect(tags).toHaveLength(1)
+  })
+})

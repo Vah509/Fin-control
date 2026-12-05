@@ -2,6 +2,7 @@
 import type { BalanceCheckpoint, Transaction } from '../data/types'
 import { auditEntry } from './audit'
 import { balanceAt } from './balance'
+import { ensureBalanceTag } from './balanceTag'
 import { buildCheckpoint } from './checkpoints'
 import type { CoreContext } from './context'
 import { fail } from './errors'
@@ -55,8 +56,9 @@ export async function commitBalanceEntry(ctx: CoreContext, input: BalanceEntryIn
 
   let adjustment: Transaction | null = null
   if (makeAdjustment) {
+    const balanceTag = await ensureBalanceTag(ctx)
     adjustment = await buildTransaction(ctx, {
-      accountId: account.id, bookedAt: asOf, type: 'adjustment', amountMinor: diff,
+      accountId: account.id, bookedAt: asOf, type: 'adjustment', amountMinor: diff, tagId: balanceTag.id,
       isOpening: !hasAny, comment: !hasAny ? 'Начальный остаток' : (input.note ?? null),
     }, account)
   }

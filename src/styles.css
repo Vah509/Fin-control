@@ -199,3 +199,7 @@ input:not([type=checkbox]):not([type=radio]), select {
 .op-plus { color: #1a8f4a; }
 .op-chev { color: var(--muted); width: 1em; text-align: center; }
 .op-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 4px; font-size: .9rem; overflow-wrap: anywhere; }
+
+.bank-title { margin: 1rem 0 .4rem; font-size: 1rem; }
+.month-head { list-style: none; margin: 1rem 0 .3rem; padding: 0 .25rem; font-weight: 600; color: var(--muted); text-transform: capitalize; }
+textarea.note { width: 100%; min-height: 4.5rem; resize: vertical; font: inherit; }
