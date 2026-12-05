@@ -27,13 +27,16 @@ describe('проверка счетов', () => {
     expect(chain).toHaveLength(1); expect(chain[0]!.amountMinor).toBe(5000)
     expect(issue(r, 'STATEMENT_MISMATCH')).toHaveLength(0)
     const none = r.accounts[0]!.months.filter((m) => m.state === 'none').map((m) => m.month)
-    expect(none).toEqual(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-08', '2026-09', '2026-11'])
+    expect(none).toEqual(['2026-08', '2026-09'])
+    expect(r.accounts[0]!.months.filter((m) => m.state === 'before').map((m) => m.month)).toEqual(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06'])
+    expect(r.accounts[0]!.months.find((m) => m.month === '2026-11')).toMatchObject({ state: 'current', status: 'ok' })
+    expect(r.accounts[0]!.firstStatementMonth).toBe('2026-07')
     expect(r.accounts[0]!.months.find((m) => m.month === '2026-07')).toMatchObject({ state: 'full', status: 'ok' })
-    expect(r.accounts[0]!.checks.find((c) => c.code === 'NO_STATEMENT')!.count).toBe(9)
+    expect(r.accounts[0]!.checks.find((c) => c.code === 'NO_STATEMENT')!.count).toBe(2)
     expect(r.accounts[0]!.checks.find((c) => c.code === 'DUPLICATE_HASH')!.count).toBe(0)
     expect(r.accounts[0]!.checks).toHaveLength(CHECKS.length)
     const todo = r.accounts[0]!.todo
-    expect(todo[0]).toContain('2026-01 – 2026-06; 2026-08 – 2026-09; 2026-11')
+    expect(todo[0]).toContain('2026-08 – 2026-09')
     expect(todo.some((x) => x.includes('расхождение') && x.includes('корректировку'))).toBe(true)
   })
 
@@ -46,6 +49,50 @@ describe('проверка счетов', () => {
     const r = await checkAccounts(t.ctx, [ID.space], 2026, 2026)
     const m = issue(r, 'STATEMENT_MISMATCH'); expect(m).toHaveLength(1); expect(m[0]!.amountMinor).toBe(-10000)
     expect(r.accounts[0]!.months.find((c) => c.month === '2026-07')).toMatchObject({ state: 'partial', uncovered: ['21.07.2026 – 31.07.2026'], status: 'error' })
+  })
+
+  it('первая выписка поздно, текущий месяц не проверяется, дыра только между выписками', async () => {
+    const t = await setup()
+    await put(t, { balancePeriods: [per('p1', ID.space, '2026-02-19', '2026-04-30', 0, 0), per('p2', ID.space, '2026-07-01', '2026-10-31', 0, 0)] })
+    const r = await checkAccounts(t.ctx, [ID.space], 2023, 2026)
+    const a = r.accounts[0]!
+    expect(a.firstStatementMonth).toBe('2026-02')
+    expect(a.months.filter((m) => m.state === 'none').map((m) => m.month)).toEqual(['2026-05', '2026-06'])
+    expect(a.months.find((m) => m.month === '2023-05')!.state).toBe('before')
+    expect(a.months.find((m) => m.month === '2026-02')!.state).toBe('full')
+    expect(a.months.find((m) => m.month === '2026-11')!.state).toBe('current')
+    expect(issue(r, 'NO_STATEMENT').map((i) => i.month)).toEqual(['2026-05', '2026-06'])
+  })
+
+  it('выписка снята в середине дня: операции этого дня из следующей выписки не дают ошибки', async () => {
+    const t = await setup()
+    const sa = (id: string, s: string, e: string): StatementDocAccount => ({ id, documentId: 'd' + id, accountId: ID.space, periodStart: s, periodEnd: e, openingMinor: 0, closingMinor: 0, incomeMinor: 0, expenseMinor: 0, rowCount: 1, builtInAt: '2026-11-02T00:00:00Z' })
+    const row = (id: string, said: string): StatementDocRow => ({ id, documentId: 'd' + said, statementAccountId: said, accountId: ID.space, n: 1, bookedAt: '2026-10-10', valueDate: null, amountMinor: -1, feeMinor: 0, balanceAfterMinor: null, counterpartyId: null, title: null, description: 'x', cardMask: null, rowKey: id, duplicateOf: null })
+    await put(t, {
+      balancePeriods: [{ ...per('p1', ID.space, '2026-10-01', '2026-10-28', 0, -1000), ref: 'sa1' }, { ...per('p2', ID.space, '2026-10-20', '2026-10-31', -1000, -1500), ref: 'sa2' }],
+      statementAccounts: [sa('sa1', '2026-10-01', '2026-10-28'), sa('sa2', '2026-10-20', '2026-10-31')],
+      statementRows: [row('r1', 'sa1'), row('r2', 'sa2'), row('r3', 'sa2')],
+      transactions: [
+        tx('x1', ID.space, '2026-10-10T10:00:00Z', -1000, { statementRowId: 'r1' }),
+        tx('x2', ID.space, '2026-10-28T10:00:00Z', -300, { statementRowId: 'r2' }),
+        tx('x3', ID.space, '2026-10-29T10:00:00Z', -200, { statementRowId: 'r3' }),
+      ],
+    })
+    const r = await checkAccounts(t.ctx, [ID.space], 2026, 2026)
+    expect(issue(r, 'CHAIN_BREAK')).toHaveLength(0)
+    expect(issue(r, 'STATEMENT_MISMATCH')).toHaveLength(0)
+  })
+
+  it('ручная корректировка внутри выписки: ошибка с подсказкой «лишняя»', async () => {
+    const t = await setup()
+    await put(t, {
+      balancePeriods: [per('p1', ID.space, '2026-07-01', '2026-07-31', 10000, 9000)],
+      transactions: [tx('x1', ID.space, '2026-07-10T10:00:00Z', -1000), tx('x2', ID.space, '2026-07-15T10:00:00Z', 500, { type: 'adjustment', source: 'manual' })],
+    })
+    const r = await checkAccounts(t.ctx, [ID.space], 2026, 2026)
+    const m = issue(r, 'STATEMENT_MISMATCH')
+    expect(m).toHaveLength(1); expect(m[0]!.redundantAdj).toBe(true); expect(m[0]!.message).toContain('ручные корректировки')
+    expect(r.accounts[0]!.todo.some((x) => x.startsWith('Удалить ручную корректировку'))).toBe(true)
   })
 
   it('счёт «только остатки» дыр не имеет; чужие годы и пустой выбор отклоняются', async () => {

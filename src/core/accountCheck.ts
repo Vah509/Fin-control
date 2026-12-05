@@ -42,13 +42,18 @@ export interface CheckIssue {
   code: CheckCode; severity: CheckSeverity; accountId: string
   /** ГГГГ-ММ или null, если проблема не привязана к месяцу */
   month: string | null; count: number; message: string; amountMinor: number | null
+  /** разница равна сумме ручных корректировок внутри интервала: корректировка, вероятно, задвоила выписку */
+  redundantAdj?: boolean
 }
-export type CoverState = 'full' | 'partial' | 'none' | 'n/a'
+/** before = до первой выписки (не проверяется), current = текущий месяц и далее (не проверяется), n/a = счёт «только остатки» */
+export type CoverState = 'full' | 'partial' | 'none' | 'n/a' | 'before' | 'current'
 export type MonthStatus = 'ok' | CheckSeverity
 export interface MonthCell { month: string; state: CoverState; status: MonthStatus; uncovered: string[] }
 export interface AccountCheck {
   accountId: string; name: string; currency: string; decimals: number; movements: boolean
   months: MonthCell[]; issues: CheckIssue[]
+  /** месяц самой ранней выписки (ГГГГ-ММ) или null; месяцы до него не проверяются */
+  firstStatementMonth: string | null
   /** пошаговый план: что сделать, чтобы счёт прошёл проверку (пусто = ничего не нужно) */
   todo: string[]
   /** результат по каждой проверке каталога: count = 0 значит «проблемы нет» */
@@ -78,10 +83,11 @@ function buildTodo(name: string, issues: CheckIssue[]): string[] {
   const n = (c: CheckCode) => by(c).reduce((s, i) => s + i.count, 0)
   const out: string[] = []
   const miss = [...by('NO_STATEMENT'), ...by('PARTIAL_STATEMENT')].map((i) => i.month!).sort()
-  if (miss.length) out.push(`Загрузить выписки за месяцы: ${monthRanges([...new Set(miss)])}. Если счёта в то время не было, запустите проверку с года первой выписки.`)
+  if (miss.length) out.push(`Загрузить недостающие выписки за месяцы: ${monthRanges([...new Set(miss)])}.`)
   for (const i of by('DOC_NOT_BUILT')) out.push(`Встроить в учёт уже загруженную выписку (${i.message.replace(/^Выписка /, '').replace(/ не встроена в учёт$/, '')}): Выписки → выписка → «Встроить в учёт».`)
   if (n('ROWS_NOT_BUILT')) out.push(`Перестроить выписки с пропавшими строками (${months('ROWS_NOT_BUILT')}): ${n('ROWS_NOT_BUILT')} строк не попали в учёт.`)
-  for (const i of [...by('STATEMENT_MISMATCH'), ...by('CHAIN_BREAK')]) out.push(`Разобрать расхождение: ${i.message}. Загрузите недостающие выписки и проверьте снова; если выписок нет, создайте корректировку на эту сумму.`)
+  for (const i of [...by('STATEMENT_MISMATCH'), ...by('CHAIN_BREAK')]) if (i.redundantAdj) out.push(`Удалить ручную корректировку, задвоившую выписку: ${i.message}`)
+    else out.push(`Разобрать расхождение: ${i.message}. Загрузите недостающие выписки и проверьте снова; если выписок нет, создайте корректировку на эту сумму.`)
   if (n('ORPHAN_ROW')) out.push(`Исправить операции, чья строка выписки пропала (${months('ORPHAN_ROW')}): ${n('ORPHAN_ROW')} шт.; проще всего перевстроить выписку.`)
   if (n('DUPLICATE_HASH')) out.push(`Удалить дубли операций (${months('DUPLICATE_HASH')}): ${n('DUPLICATE_HASH')} операций с одинаковым отпечатком.`)
   if (n('BAD_OPERATION')) out.push(`Исправить операции с неверной валютой или знаком суммы (${months('BAD_OPERATION')}): ${n('BAD_OPERATION')} шт.`)
@@ -161,7 +167,18 @@ export async function checkAccounts(ctx: CoreContext, accountIds: string[], from
     const pts: Pt[] = []
     for (const p of active) {
       if (p.source === 'statement') pts.push({ atMs: startOfLocalDayMs(p.periodStart, tz) - 1, balance: p.openingMinor, created: p.createdAt, periodId: p.id, side: 'open' })
-      pts.push({ atMs: endOfLocalDayMs(p.periodEnd, tz), balance: p.closingMinor, created: p.createdAt, periodId: p.id, side: p.source === 'statement' ? 'close' : 'manual' })
+      let closeMs = endOfLocalDayMs(p.periodEnd, tz)
+      if (p.source === 'statement' && p.ref) {
+        // Выписка могла быть снята в середине последнего дня: операции этого дня из другой выписки идут после её остатка
+        const own = new Set(srows.filter((r) => r.statementAccountId === p.ref).map((r) => r.id))
+        const dayStart = startOfLocalDayMs(p.periodEnd, tz)
+        const onDay = act.filter((t) => { const m = Date.parse(t.bookedAt); return m >= dayStart && m <= closeMs && !!t.statementRowId })
+        if (own.size && onDay.some((t) => !own.has(t.statementRowId!))) {
+          const mine = onDay.filter((t) => own.has(t.statementRowId!)).map((t) => Date.parse(t.bookedAt))
+          closeMs = mine.length ? Math.max(...mine) : dayStart - 1
+        }
+      }
+      pts.push({ atMs: closeMs, balance: p.closingMinor, created: p.createdAt, periodId: p.id, side: p.source === 'statement' ? 'close' : 'manual' })
     }
     pts.sort((a, b) => a.atMs - b.atMs || a.created.localeCompare(b.created))
     for (let i = 1; i < pts.length; i++) {
@@ -174,8 +191,12 @@ export async function checkAccounts(ctx: CoreContext, accountIds: string[], from
       const same = a.periodId === b.periodId && a.side === 'open' && b.side === 'close'
       const sg = `${gap > 0 ? '+' : ''}${fm(gap)}`
       const da2 = localDateOf(a.atMs, tz)
+      const adj = act.filter((t) => { const m = Date.parse(t.bookedAt); return t.type === 'adjustment' && !t.statementRowId && m > a.atMs && m <= b.atMs })
+      const adjSum = adj.reduce((x, t) => x + t.amountMinor, 0)
+      const adjText = adj.length ? `; ручные корректировки в интервале: ${adj.map((t) => `${t.amountMinor > 0 ? '+' : ''}${fm(t.amountMinor)} от ${ru(localDay(t))}`).join(', ')}${gap === -adjSum ? ' (разница равна их сумме: корректировка, вероятно, лишняя, удалите её)' : ''}` : ''
       add(same ? 'STATEMENT_MISMATCH' : 'CHAIN_BREAK', monthOf(db < re ? db : re),
-        `остаток на конец ${ru(da2)}: ${fm(a.balance)}; на конец ${ru(db)}: ${fm(b.balance)}; операций между датами на ${fm(moved)}; неучтено ${sg}${same ? ' (выписка не сходится сама с собой)' : ''}`, gap)
+        `остаток на конец ${ru(da2)}: ${fm(a.balance)}; на конец ${ru(db)}: ${fm(b.balance)}; операций между датами на ${fm(moved)}; неучтено ${sg}${same ? ' (выписка не сходится сама с собой)' : ''}${adjText}`, gap)
+      if (adj.length && gap === -adjSum) issues[issues.length - 1]!.redundantAdj = true
     }
     const invalid = pds.filter((p) => p.status === 'invalid')
     if (invalid.length) add('INVALID_PERIODS', null, `Недействительных периодов остатков: ${invalid.length}`, null, invalid.length)
@@ -188,8 +209,16 @@ export async function checkAccounts(ctx: CoreContext, accountIds: string[], from
     const covered = (d: string) => { const n = dayNum(d); return cover.some(([a, b]) => n >= a && n <= b) }
     const months = monthsBetween(rs, re)
     const cells: MonthCell[] = []
+    // первая выписка: месяцы до неё не проверяются; текущий месяц и далее тоже (выписка за него будет в следующем месяце)
+    const firstDay = cover.length ? dateOfNum(cover[0]![0]) : null
+    const todayMonth = monthOf(today)
+    const chkStart = firstDay && firstDay > rs ? firstDay : rs
+    const chkEnd = todayMonth + '-01' <= re ? dateOfNum(dayNum(todayMonth + '-01') - 1) : re
     for (const m of months) {
-      const a = m + '-01' < rs ? rs : m + '-01', b = lastDayOfMonth(m) > re ? re : lastDayOfMonth(m)
+      if (!movements) { cells.push({ month: m, state: 'n/a', status: 'ok', uncovered: [] }); continue }
+      if (m >= todayMonth) { cells.push({ month: m, state: 'current', status: 'ok', uncovered: [] }); continue }
+      if (!firstDay || lastDayOfMonth(m) < firstDay) { cells.push({ month: m, state: 'before', status: 'ok', uncovered: [] }); continue }
+      const a = m + '-01' < chkStart ? chkStart : m + '-01', b = lastDayOfMonth(m) > re ? re : lastDayOfMonth(m)
       const total = dayNum(b) - dayNum(a) + 1
       let cov = 0
       const unc: Iv[] = []
@@ -199,8 +228,8 @@ export async function checkAccounts(ctx: CoreContext, accountIds: string[], from
         if (l && l[1] === n - 1) l[1] = n; else unc.push([n, n])
       }
       const ranges = unc.map(([x, y]) => (x === y ? ru(dateOfNum(x)) : `${ru(dateOfNum(x))} – ${ru(dateOfNum(y))}`))
-      const state: CoverState = !movements ? 'n/a' : cov === total ? 'full' : cov === 0 ? 'none' : 'partial'
-      cells.push({ month: m, state, status: 'ok', uncovered: state === 'full' || state === 'n/a' ? [] : ranges })
+      const state: CoverState = cov === total ? 'full' : cov === 0 ? 'none' : 'partial'
+      cells.push({ month: m, state, status: 'ok', uncovered: state === 'full' ? [] : ranges })
       if (state === 'none') add('NO_STATEMENT', m, `Нет выписки за ${m}`)
       if (state === 'partial') add('PARTIAL_STATEMENT', m, `Выписка за ${m} частично; не покрыто: ${ranges.join(', ')}`)
     }
@@ -214,7 +243,7 @@ export async function checkAccounts(ctx: CoreContext, accountIds: string[], from
       for (const t of act) {
         if (t.isOpening || t.statementRowId) continue
         const d = localDay(t)
-        if (!inRange(d) || covered(d)) continue
+        if (d < chkStart || d > chkEnd || !inRange(d) || covered(d)) continue
         manual.set(monthOf(d), (manual.get(monthOf(d)) ?? 0) + 1)
       }
       for (const [m, n] of manual) add('MANUAL_OUTSIDE', m, `Операций не из выписок вне покрытых дат: ${n}`, null, n)
@@ -272,7 +301,7 @@ export async function checkAccounts(ctx: CoreContext, accountIds: string[], from
     }
     issues.sort((a, b) => (a.month ?? '9999').localeCompare(b.month ?? '9999') || sevRank[b.severity] - sevRank[a.severity])
     out.push({
-      accountId: id, name: acc.name, currency: acc.currencyKey.toUpperCase(), decimals: dec, movements, months: cells, issues, todo: buildTodo(acc.name, issues),
+      accountId: id, name: acc.name, currency: acc.currencyKey.toUpperCase(), decimals: dec, movements, months: cells, firstStatementMonth: movements && firstDay ? monthOf(firstDay) : null, issues, todo: buildTodo(acc.name, issues),
       checks: CHECKS.map((c) => ({ ...c, count: issues.filter((i) => i.code === c.code).reduce((s, i) => s + i.count, 0) })),
     })
   }

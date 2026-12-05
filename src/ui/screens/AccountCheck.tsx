@@ -32,6 +32,7 @@ function AccountBlock({ a }: { a: AccountCheck }) {
       <p><b>{a.name}</b> <span className="muted">{a.currency}</span></p>
       <p>{e ? `❌ Ошибок: ${e}` : '✅ Ошибок нет'}{' · '}{g ? `⚠️ Дыр: ${g}` : '✅ Дыр нет'}</p>
       {!a.movements && <p className="muted">Счёт ведётся остатками: выписки не нужны, дыры по месяцам не проверяются.</p>}
+      {a.movements && <p className="muted">{a.firstStatementMonth ? `Первая выписка: ${a.firstStatementMonth}. Месяцы до неё и текущий месяц не проверяются.` : 'Выписок нет: дыры по месяцам не проверяются.'}</p>}
       <Lines a={a} kinds={['error', 'gap']} />
       <details>
         <summary>Все проверки ({a.checks.length})</summary>

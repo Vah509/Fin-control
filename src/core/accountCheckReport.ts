@@ -6,7 +6,7 @@ import { CHECKS, type CheckReport, type CheckSeverity, type MonthStatus } from '
 const SEV_TEXT: Record<CheckSeverity, string> = { error: 'ошибка', gap: 'дыра', info: 'инфо' }
 const FILL: Record<MonthStatus, string> = { ok: 'FFC6EFCE', info: 'FFD9D9D9', gap: 'FFFFEB9C', error: 'FFFFC7CE' }
 const CELL_TEXT: Record<MonthStatus, string> = { ok: '✓', info: 'инфо', gap: 'дыра', error: 'ошибка' }
-const STATE_TEXT = { none: 'нет выписки', partial: 'частично', full: 'есть', 'n/a': 'не применимо' } as const
+const STATE_TEXT = { none: 'нет выписки', partial: 'частично', full: 'есть', 'n/a': 'не применимо', before: 'до первой выписки', current: 'текущий месяц' } as const
 
 export const checkFileName = (r: CheckReport) => `account-check_${r.fromYear}-${r.toYear}.xlsx`
 
@@ -23,8 +23,8 @@ export async function buildCheckWorkbook(r: CheckReport): Promise<Uint8Array> {
   sum.columns = [{ width: 30 }, { width: 8 }, { width: 8 }, { width: 8 }, { width: 8 }, ...months.map(() => ({ width: 9 }))]
   for (const a of r.accounts) {
     const n = (s: CheckSeverity) => a.issues.filter((i) => i.severity === s).reduce((t, i) => t + i.count, 0)
-    const row = sum.addRow([a.name, a.currency, n('error'), n('gap'), n('info'), ...a.months.map((m) => CELL_TEXT[m.status])])
-    a.months.forEach((m, i) => { const c = row.getCell(6 + i); c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: FILL[m.status] } }; c.alignment = { horizontal: 'center' } })
+    const row = sum.addRow([a.name, a.currency, n('error'), n('gap'), n('info'), ...a.months.map((m) => (m.state === 'before' ? '–' : m.state === 'current' ? 'тек.' : CELL_TEXT[m.status]))])
+    a.months.forEach((m, i) => { const c = row.getCell(6 + i); c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: m.state === 'before' || m.state === 'current' ? 'FFF2F2F2' : FILL[m.status] } }; c.alignment = { horizontal: 'center' } })
   }
   head(sum, 2)
 
