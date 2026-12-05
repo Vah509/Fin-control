@@ -416,12 +416,12 @@ function TaskView({ task, reload }: { task: StatementTask; reload: () => void })
     }
   }, [busy, closed, task.status, accountsPassed, allAccountsKnown, allKnown, state.counterpartiesLoaded, st, ctx, task.id, bump, reload])
 
-  const download = () => run(async () => {
+  const download = (onlyUnknown = false) => run(async () => {
     const a = st.accounts[0]!
-    const name = `kontragenty_${a.periodEnd.slice(0, 7)}.xlsx`
-    await deliver(3, name, await buildCounterpartyWorkbook(ctx, st))
+    const name = `kontragenty_${a.periodEnd.slice(0, 7)}${onlyUnknown ? '_neopoznannye' : ''}.xlsx`
+    await deliver(3, name, await buildCounterpartyWorkbook(ctx, st, { onlyUnknown }))
     await updateTaskState(ctx, task.id, { counterpartyFileDownloaded: true })
-    return `Файл создан: ${name}. Впишите имена во 2-ю колонку и загрузите обратно.`
+    return `Файл создан: ${name}${onlyUnknown ? ' (только неопознанные)' : ''}. Впишите имена во 2-ю колонку и загрузите обратно.`
   })
   const upload = () => run(async () => {
     if (!xlsx) return ''
@@ -515,7 +515,8 @@ function TaskView({ task, reload }: { task: StatementTask; reload: () => void })
             <button className="btn primary" disabled={busy || !similar.data.some((p) => picked[p.text])} onClick={() => void acceptPicked()}>Записать отмеченные</button>
           </div>
         )}
-        <button className={allKnown ? 'btn' : 'btn primary'} disabled={busy} onClick={() => void download()}>Скачать файл контрагентов</button>
+        {!allKnown && <button className="btn primary" disabled={busy} onClick={() => void download(true)}>Скачать неопознанных{cps.data ? ` (${cps.data.unrecognized.length})` : ''}</button>}
+        <button className={allKnown ? 'btn' : 'btn'} disabled={busy} onClick={() => void download(false)}>Скачать всех контрагентов</button>
         {dlLink(3)}
         <input type="file" accept=".xlsx" disabled={busy}
           onChange={(e) => { setMsg(null); void readPicked(e.target.files?.[0]).then(setXlsx).catch((x) => setMsg({ kind: 'error', text: errorText(x) })) }} />

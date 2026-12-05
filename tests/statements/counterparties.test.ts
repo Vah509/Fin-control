@@ -107,6 +107,18 @@ describe('файл контрагентов', () => {
     expect(res.created).toBe(1)
   })
 
+  it('XLSX «только неопознанные»: опознанные не попадают в файл, загрузка частичного файла работает, все опознаны = ошибка', async () => {
+    const { ctx, storage } = await setup({ withCrypto: true })
+    await applyCounterpartyFile(ctx, [row(2, 'Lidl dakuje 165-BRATISLAVA', { newName: 'Lidl' })])
+    const part = await readCounterpartyWorkbook(await buildCounterpartyWorkbook(ctx, stmt(), { onlyUnknown: true }))
+    expect(part.map((r) => r.text)).toEqual(['Lidl dakuje 185-BRATISLAVA', 'Test Sender'])
+    const res = await applyCounterpartyFile(ctx, part.map((r) => (r.text.startsWith('Lidl') ? { ...r, resolved: 'Lidl' } : r)))
+    expect(res.rowsLinked).toBe(2)
+    const names = (await storage.list('counterparties')).map((c) => c.name)
+    expect(names).toContain('Lidl'); expect(names).toContain('Test Sender')
+    await expect(buildCounterpartyWorkbook(ctx, stmt(), { onlyUnknown: true })).rejects.toThrow(/COUNTERPARTY_ALL_KNOWN/)
+  })
+
   it('без тега: новый получает «К уточнению» (тег создаётся), существующий с тегом остаётся при пустой колонке', async () => {
     const { ctx, storage } = await setup({ withCrypto: true })
     await applyCounterpartyFile(ctx, [row(2, 'Edge Cafe-BRATISLAVA')])

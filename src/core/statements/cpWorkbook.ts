@@ -23,7 +23,7 @@ export const CP_INSTRUCTION: string[] = [
   'ИНСТРУКЦИЯ ДЛЯ ИИ (этот лист не менять и не удалять)',
   '',
   '1. ЗАДАЧА',
-  'Нужно опознать контрагентов из банковской выписки. К сообщению приложены два файла: (1) этот XLSX, (2) исходная выписка банка (PDF или XLSX). Заполни лист «Выписка» этого файла и верни его.',
+  'Нужно опознать контрагентов из банковской выписки (в файле все контрагенты выписки или только те, которых приложение не опознало). К сообщению приложены два файла: (1) этот XLSX, (2) исходная выписка банка (PDF или XLSX). Заполни лист «Выписка» этого файла и верни его.',
   '',
   '2. ЛИСТЫ',
   '«Выписка»: рабочий лист, одна строка на одного контрагента. «Справочник»: контрагенты, которые уже есть в базе (имя и тип), только читать. «Теги»: допустимые теги в виде «Группа › Тег», только читать.',
@@ -37,6 +37,7 @@ export const CP_INSTRUCTION: string[] = [
   'F «Примеры из выписки»: до трёх операций (дата · сумма · описание), только для справки, чтобы понять, что это за контрагент. НЕ менять.',
   '',
   '4. ПРАВИЛА ЗАПОЛНЕНИЯ',
+  '— Файл может содержать ТОЛЬКО неопознанных контрагентов (в приложении выбрано «Скачать неопознанных»): остальные контрагенты выписки приложение уже знает. Это нормально. Не ищи недостающих, не добавляй строки; заполни только те, что есть. Лист «Справочник» всегда полный.',
   '— Строки, где колонка B уже заполнена, не трогай.',
   '— Для каждой пустой строки сначала ищи контрагента в листе «Справочник». Нашёл: впиши его имя в B. Не нашёл: впиши имя в D, колонку B оставь пустой. В одной строке заполняется только B или только D.',
   '— Мелкие различия не делают контрагента новым. Считай одним контрагентом названия, которые отличаются регистром, диакритикой, городом или районом после запятой, номером или кодом точки. Пример: «LIDL», «Lidl dakuje 165», «LIDL Bratislava, Ruzinov» это один «Lidl», если он есть в справочнике.',
@@ -56,10 +57,15 @@ export const CP_INSTRUCTION: string[] = [
 ]
 
 /** Выгрузка: читает справочник и опознаёт контрагентов на конец периода выписки. */
-export async function buildCounterpartyWorkbook(ctx: CoreContext, st: ParsedStatement): Promise<Uint8Array> {
+/** onlyUnknown: в лист «Выписка» попадают только неопознанные контрагенты (опознанные приложение уже знает; при загрузке отсутствующие строки не трогаются). */
+export async function buildCounterpartyWorkbook(ctx: CoreContext, st: ParsedStatement, opts: { onlyUnknown?: boolean } = {}): Promise<Uint8Array> {
   const ExcelJS = await loadExcel()
-  const groups = collectCounterpartyGroups(st).sort((a, b) => a.text.localeCompare(b.text, 'sk', { sensitivity: 'base', numeric: true }))
-  const found = await recognizeGroups(ctx, groups)
+  const all = collectCounterpartyGroups(st).sort((a, b) => a.text.localeCompare(b.text, 'sk', { sensitivity: 'base', numeric: true }))
+  const foundAll = await recognizeGroups(ctx, all)
+  const keep = all.map((_, i) => !opts.onlyUnknown || !foundAll[i])
+  const groups = all.filter((_, i) => keep[i])
+  const found = foundAll.filter((_, i) => keep[i])
+  if (opts.onlyUnknown && !groups.length) throw new Error('COUNTERPARTY_ALL_KNOWN: все контрагенты выписки уже опознаны, править нечего')
   const cps = [...(await ctx.storage.list('counterparties'))].sort((a, b) => a.name.localeCompare(b.name, 'ru'))
   const tree = tagTree(await ctx.storage.list('tagGroups'), await ctx.storage.list('tags'))
   const labels: string[] = []
