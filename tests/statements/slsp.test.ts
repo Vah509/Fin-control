@@ -109,7 +109,7 @@ describe('parseSlspStatement', () => {
     expect(reconcileAccount(a).ok).toBe(true)
   })
 
-  it('строка только с комиссией (Základné potvrdenie k Účtu): сумма в колонке комиссии, сверка сходится', () => {
+  it('строка только с комиссией (Základné potvrdenie k Účtu): сумма в колонке комиссии = обычный расход «Комиссия банка», сверка сходится', () => {
     const st = base()
     st.pages = [[
       card('Test Shop 1-Bratislava', '02. 09. 2026 17:10:34', '- 10,00', '990,00'),
@@ -117,8 +117,9 @@ describe('parseSlspStatement', () => {
     ]]
     st.deposits = '0,00'; st.withdrawals = '- 20,00'; st.closing = '980,00'
     const a = parseSlspStatement(buildSlsp(st)).accounts[0]!
-    expect(a.rows[1]!.amountMinor).toBe(0)
-    expect(a.rows[1]!.feeMinor).toBe(-1000)
+    expect(a.rows[1]!.amountMinor).toBe(-1000)
+    expect(a.rows[1]!.feeMinor).toBe(0)
+    expect(a.rows[1]!.counterparty.name).toBe('Комиссия банка')
     expect(reconcileAccount(a).ok).toBe(true)
   })
 

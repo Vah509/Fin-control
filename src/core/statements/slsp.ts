@@ -175,9 +175,12 @@ export function parseSlspStatement(pages: PdfPage[]): ParsedStatement {
   const rows: StatementRow[] = collectOps(pages).map((op, idx) => {
     const n = idx + 1
     if ((!op.amount.length && !op.fee.length) || (hasBalance && !op.bal.length)) fail('STATEMENT_PARSE', `строка ${n}: не найдена сумма${hasBalance ? ' или остаток' : ''}`, { n })
-    const { cp, cardMask, time } = parseBody(op.title, op.body)
-    // строка только с комиссией (например «Základné potvrdenie k Účtu»): колонка суммы пуста, сумма в колонке комиссии
-    const amountMinor = op.amount.length ? parseSkAmount(op.amount.join(' ')) : 0; const feeMinor = op.fee.length ? parseSkAmount(op.fee.join(' ')) : 0
+    const parsed = parseBody(op.title, op.body)
+    // строка только с комиссией (например «Základné potvrdenie k Účtu»): сумма стоит в колонке комиссии. Разбираем как обычный расход с контрагентом «Комиссия банка», чтобы PDF и наш XLSX давали одинаковые строки (и одинаковый отпечаток для дублей)
+    const feeOnly = !op.amount.length
+    const amountMinor = feeOnly ? parseSkAmount(op.fee.join(' ')) : parseSkAmount(op.amount.join(' ')); const feeMinor = feeOnly ? 0 : op.fee.length ? parseSkAmount(op.fee.join(' ')) : 0
+    const { cardMask, time } = parsed
+    const cp: StatementCounterparty = feeOnly ? { kind: 'other', name: 'Комиссия банка', iban: null } : parsed.cp
     running += amountMinor + feeMinor
     return {
       n, accountKey: key, valueDate: op.valueDate, bookingDate: op.bookingDate, time, title: op.title, counterparty: cp, cardMask,
