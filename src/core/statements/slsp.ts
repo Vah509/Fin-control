@@ -174,9 +174,10 @@ export function parseSlspStatement(pages: PdfPage[]): ParsedStatement {
   let running = parseSkAmount(hdr.opening)
   const rows: StatementRow[] = collectOps(pages).map((op, idx) => {
     const n = idx + 1
-    if (!op.amount.length || (hasBalance && !op.bal.length)) fail('STATEMENT_PARSE', `строка ${n}: не найдена сумма${hasBalance ? ' или остаток' : ''}`, { n })
+    if ((!op.amount.length && !op.fee.length) || (hasBalance && !op.bal.length)) fail('STATEMENT_PARSE', `строка ${n}: не найдена сумма${hasBalance ? ' или остаток' : ''}`, { n })
     const { cp, cardMask, time } = parseBody(op.title, op.body)
-    const amountMinor = parseSkAmount(op.amount.join(' ')); const feeMinor = op.fee.length ? parseSkAmount(op.fee.join(' ')) : 0
+    // строка только с комиссией (например «Základné potvrdenie k Účtu»): колонка суммы пуста, сумма в колонке комиссии
+    const amountMinor = op.amount.length ? parseSkAmount(op.amount.join(' ')) : 0; const feeMinor = op.fee.length ? parseSkAmount(op.fee.join(' ')) : 0
     running += amountMinor + feeMinor
     return {
       n, accountKey: key, valueDate: op.valueDate, bookingDate: op.bookingDate, time, title: op.title, counterparty: cp, cardMask,

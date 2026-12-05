@@ -48,8 +48,10 @@ export async function buildStatementAccountIntoLedger(ctx: CoreContext, statemen
 
   for (const r of rows) {
     const cp = r.counterpartyId ? (cps.find((c) => c.id === r.counterpartyId) ?? null) : null
-    put.push(mk(acc, r, r.amountMinor > 0 ? 'income' : 'expense', r.amountMinor, cp?.id ?? null, null, true, r.description))
-    created++
+    if (r.amountMinor !== 0) {   // строка только с комиссией банка: основной операции нет
+      put.push(mk(acc, r, r.amountMinor > 0 ? 'income' : 'expense', r.amountMinor, cp?.id ?? null, null, true, r.description))
+      created++
+    }
     if (r.feeMinor !== 0) {
       put.push(mk(acc, r, r.feeMinor < 0 ? 'fee' : 'income', r.feeMinor, null, null, true, `Комиссия за операцию №${r.n}`))
       created++

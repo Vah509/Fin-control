@@ -109,6 +109,19 @@ describe('parseSlspStatement', () => {
     expect(reconcileAccount(a).ok).toBe(true)
   })
 
+  it('строка только с комиссией (Základné potvrdenie k Účtu): сумма в колонке комиссии, сверка сходится', () => {
+    const st = base()
+    st.pages = [[
+      card('Test Shop 1-Bratislava', '02. 09. 2026 17:10:34', '- 10,00', '990,00'),
+      { dates: '10.09.2026 10.09.2026', lines: ['Základné potvrdenie k Účtu', 'Potvrdenie o účte - zostatok,', 'SK0000000000000000000001'], fee: '- 10,00', balance: '980,00' },
+    ]]
+    st.deposits = '0,00'; st.withdrawals = '- 20,00'; st.closing = '980,00'
+    const a = parseSlspStatement(buildSlsp(st)).accounts[0]!
+    expect(a.rows[1]!.amountMinor).toBe(0)
+    expect(a.rows[1]!.feeMinor).toBe(-1000)
+    expect(reconcileAccount(a).ok).toBe(true)
+  })
+
   it('не выписка: STATEMENT_UNRECOGNIZED', () => {
     expect(() => parseSlspStatement([{ items: [{ str: 'Hello', x: 10, y: 10, w: 20 }] }])).toThrow(/STATEMENT_UNRECOGNIZED/)
     expect(() => parseSlspStatement([])).toThrow(CoreError)

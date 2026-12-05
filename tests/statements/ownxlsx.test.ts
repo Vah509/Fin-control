@@ -42,6 +42,18 @@ describe('стандартный XLSX', () => {
     expect(wb.getWorksheet('Операции')!.getRow(1).getCell(6).value).toBe('Сумма')
   })
 
+  it('порядок за день = порядок строк файла, а не время (время покупки не равно порядку проводок)', async () => {
+    const t = await prepared()
+    const rows = [
+      [D('2026-11-03'), '12:00', 'cash_uah', 'Сільпо', -10, 'UAH', 190, 'a', null, null, null],
+      [D('2026-11-03'), '09:00', 'cash_uah', 'Сільпо', -5, 'UAH', 185, 'b', null, null, null],
+    ]
+    const a = (await parseXlsxStatement(await filled(await buildOwnTemplate(t.ctx), rows, [['cash_uah', 200, 185]]))).accounts[0]!
+    expect(a.rows.map((r) => r.n)).toEqual([1, 2])
+    expect(a.rows[0]!.balanceAfterMinor).toBe(19000)
+    expect(reconcileAccount(a).ok).toBe(true)
+  })
+
   it('пустой шаблон не принимается как выписка (нет операций)', async () => {
     const t = await prepared()
     await expect(parseOwnStatement(await buildOwnTemplate(t.ctx))).rejects.toMatchObject({ code: 'STATEMENT_PARSE' })

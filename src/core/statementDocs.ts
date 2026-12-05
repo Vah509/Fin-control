@@ -147,7 +147,7 @@ export async function buildDocumentWorkbook(ctx: CoreContext, documentId: string
     row.getCell(2).numFmt = 'DD.MM.YYYY'; row.getCell(7).numFmt = '#,##0.00'; row.getCell(9).numFmt = '#,##0.00'
   }
   for (const r of rows) {
-    mk(r.n, r, r.counterpartyId ? (cps.get(r.counterpartyId) ?? r.title ?? '') : (r.title ?? ''), r.amountMinor, r.balanceAfterMinor === null ? null : r.balanceAfterMinor - r.feeMinor, r.description)
+    if (r.amountMinor !== 0 || r.feeMinor === 0) mk(r.n, r, r.counterpartyId ? (cps.get(r.counterpartyId) ?? r.title ?? '') : (r.title ?? ''), r.amountMinor, r.balanceAfterMinor === null ? null : r.balanceAfterMinor - r.feeMinor, r.description)
     if (r.feeMinor !== 0) mk(r.n, r, 'Комиссия банка', r.feeMinor, r.balanceAfterMinor, `Комиссия за операцию №${r.n}`)
   }
   const rs = wb.addWorksheet('Сверка')
