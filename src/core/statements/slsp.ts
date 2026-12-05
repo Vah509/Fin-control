@@ -51,7 +51,8 @@ function findTable(lines: Line[]): Cols | null {
   return { descX: pop.x, amountX: sumas[0]!.x, feeX: sumas[1]!.x, balX: zos ? zos.x : Number.POSITIVE_INFINITY, top }
 }
 
-const STOP = (t: string) => /^Poznámka/.test(t) || t.includes('info@slsp.sk')
+// конец таблицы: «Poznámka», нижний колонтитул, годовое письмо банка в декабрьской выписке («Vážená Klientka, vážený Klient, ...»)
+const STOP = (t: string) => /^Poznámka/.test(t) || /^Vážen[áý]\s+Klient/.test(t) || t.includes('info@slsp.sk')
 
 interface RawOp { valueDate: string; bookingDate: string; title: string; body: string[]; amount: string[]; fee: string[]; bal: string[] }
 

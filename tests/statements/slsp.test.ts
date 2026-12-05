@@ -123,6 +123,20 @@ describe('parseSlspStatement', () => {
     expect(reconcileAccount(a).ok).toBe(true)
   })
 
+  it('декабрьская выписка: годовое письмо банка после таблицы не попадает в сумму последней операции', () => {
+    const pages = buildSlsp(base())
+    const last = pages[pages.length - 1]!
+    const minY = Math.min(...last.items.filter((i) => i.y > 150).map((i) => i.y))
+    last.items.push(
+      { str: 'Vážená Klientka, vážený Klient,', x: 34, y: minY - 30, w: 140 },
+      { str: 'v rámci korektného ukončenia roka 2025 Vás prosíme, aby ste', x: 34, y: minY - 41, w: 300 },
+      { str: 'nám', x: 400, y: minY - 41, w: 14 }, { str: 'najneskôr', x: 440, y: minY - 41, w: 40 },
+    )
+    const a = parseSlspStatement(pages).accounts[0]!
+    expect(a.rows).toHaveLength(5)
+    expect(reconcileAccount(a).ok).toBe(true)
+  })
+
   it('не выписка: STATEMENT_UNRECOGNIZED', () => {
     expect(() => parseSlspStatement([{ items: [{ str: 'Hello', x: 10, y: 10, w: 20 }] }])).toThrow(/STATEMENT_UNRECOGNIZED/)
     expect(() => parseSlspStatement([])).toThrow(CoreError)
