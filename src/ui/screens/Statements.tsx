@@ -79,6 +79,7 @@ const BANK_RU: Record<string, string> = { slsp: 'Slovenská sporiteľňa', priva
 /** Сохранённые выписки (документы): аккордеон; раскрытие: раскладка по счетам, скачать XLSX, удалить. */
 function DocumentsList() {
   const { ctx } = useApp()
+  const [openBank, setOpenBank] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const data = useLoad(async () => {
     const s = ctx.storage
@@ -92,15 +93,27 @@ function DocumentsList() {
       {data.loading && <Loading />}
       {data.error && <ErrorBox text={data.error} onRetry={data.reload} />}
       {data.data && data.data.documents.length === 0 && <p className="muted">Сохранённых выписок пока нет.</p>}
-      {groups.map((g) => (
-        <section key={g.bank}>
-          <h4 className="bank-title">{g.title}</h4>
-          {g.docs.map((d) => (
-            <DocCard key={d.id} doc={d} accs={data.data!.accounts.filter((a) => a.documentId === d.id)} rows={data.data!.rows.filter((r) => r.documentId === d.id)}
-              dbAccs={data.data!.dbAccs} onChanged={data.reload} open={openId === d.id} onToggle={() => setOpenId(openId === d.id ? null : d.id)} />
-          ))}
-        </section>
-      ))}
+      {groups.map((g) => {
+        const bankOpen = openBank === g.bank
+        return (
+          <div key={g.bank} className="acc">
+            <div className="acc-head">
+              <button type="button" className="acc-main" onClick={() => { setOpenBank(bankOpen ? null : g.bank); setOpenId(null) }} aria-expanded={bankOpen}>
+                <span className="acc-text"><span className="acc-title">{g.title}</span><span className="acc-sum">выписок: {g.docs.length}</span></span>
+                <span className="acc-chev">{bankOpen ? '▾' : '▸'}</span>
+              </button>
+            </div>
+            {bankOpen && (
+              <div className="acc-body">
+                {g.docs.map((d) => (
+                  <DocCard key={d.id} doc={d} accs={data.data!.accounts.filter((x) => x.documentId === d.id)} rows={data.data!.rows.filter((r) => r.documentId === d.id)}
+                    dbAccs={data.data!.dbAccs} onChanged={data.reload} open={openId === d.id} onToggle={() => setOpenId(openId === d.id ? null : d.id)} />
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
     </>
   )
 }
