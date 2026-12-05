@@ -88,9 +88,23 @@ function DocumentsList() {
     return { documents, accounts, rows, dbAccs }
   }, [])
   const d = data.data
-  const banks = d ? groupPartsByBank(d.documents, d.accounts, new Map(d.dbAccs.map((a) => [a.id, a.name]))) : []
+  const names = new Map((d?.dbAccs ?? []).map((a) => [a.id, a.name]))
+  const unbuilt = d ? unbuiltParts(d.documents, d.accounts) : []
+  const banks = d ? groupPartsByBank(d.documents, d.accounts.filter((x) => x.builtInAt), names) : []
+  const partCard = (part: StatementDocAccount, doc: StatementDocument, heading?: string) => (
+    <PartCard key={part.id} part={part} doc={doc} heading={heading} docParts={d!.accounts.filter((x) => x.documentId === doc.id).length}
+      rows={d!.rows.filter((r) => r.statementAccountId === part.id)} docRows={d!.rows.filter((r) => r.documentId === doc.id).length}
+      cur={d!.dbAccs.find((x) => x.id === part.accountId)?.currencyKey.toUpperCase() ?? ''}
+      onChanged={data.reload} open={openPart === part.id} onToggle={() => setOpenPart(openPart === part.id ? null : part.id)} />
+  )
   return (
     <>
+      {unbuilt.length > 0 && (
+        <>
+          <h3>Не встроены в учёт: {unbuilt.length}</h3>
+          {unbuilt.map(({ part, doc }) => partCard(part, doc, `${BANK_RU[doc.bank] ?? doc.bank} · ${names.get(part.accountId) ?? 'Счёт'}`))}
+        </>
+      )}
       <h3>Сохранённые выписки</h3>
       {data.loading && <Loading />}
       {data.error && <ErrorBox text={data.error} onRetry={data.reload} />}
@@ -120,12 +134,7 @@ function DocumentsList() {
                       </div>
                       {accOpen && (
                         <div className="acc-body">
-                          {acc.parts.map(({ part, doc }) => (
-                            <PartCard key={part.id} part={part} doc={doc} docParts={d.accounts.filter((x) => x.documentId === doc.id).length}
-                              rows={d.rows.filter((r) => r.statementAccountId === part.id)} docRows={d.rows.filter((r) => r.documentId === doc.id).length}
-                              cur={d.dbAccs.find((x) => x.id === part.accountId)?.currencyKey.toUpperCase() ?? ''}
-                              onChanged={data.reload} open={openPart === part.id} onToggle={() => setOpenPart(openPart === part.id ? null : part.id)} />
-                          ))}
+                          {acc.parts.map(({ part, doc }) => partCard(part, doc))}
                         </div>
                       )}
                     </div>
@@ -138,6 +147,13 @@ function DocumentsList() {
       })}
     </>
   )
+}
+
+/** Части выписок, не встроенные в учёт: плоский список, как раньше (новые загрузки сверху). */
+export function unbuiltParts(docs: StatementDocument[], parts: StatementDocAccount[]): PartGroup[] {
+  const docById = new Map(docs.map((d) => [d.id, d]))
+  return parts.filter((p) => !p.builtInAt).flatMap((part) => { const doc = docById.get(part.documentId); return doc ? [{ part, doc }] : [] })
+    .sort((a, b) => b.doc.createdAt.localeCompare(a.doc.createdAt))
 }
 
 export interface PartGroup { part: StatementDocAccount; doc: StatementDocument }
@@ -163,8 +179,8 @@ export function groupPartsByBank(docs: StatementDocument[], parts: StatementDocA
     .sort((a, b) => a.title.localeCompare(b.title, 'ru'))
 }
 
-function PartCard({ part, doc, docParts, rows, docRows, cur, onChanged, open, onToggle }: {
-  part: StatementDocAccount; doc: StatementDocument; docParts: number; rows: StatementDocRow[]; docRows: number; cur: string
+function PartCard({ part, doc, heading, docParts, rows, docRows, cur, onChanged, open, onToggle }: {
+  heading?: string; part: StatementDocAccount; doc: StatementDocument; docParts: number; rows: StatementDocRow[]; docRows: number; cur: string
   onChanged: () => void; open: boolean; onToggle: () => void
 }) {
   const { ctx, bump } = useApp()
@@ -208,7 +224,7 @@ function PartCard({ part, doc, docParts, rows, docRows, cur, onChanged, open, on
     <div className={`acc doc${part.builtInAt ? ' done' : ''}`}>
       <div className="acc-head">
         <button type="button" className="acc-main" onClick={onToggle} aria-expanded={open}>
-          <span className="acc-text"><span className="acc-title">{period}</span><span className="acc-sum">{sub}</span></span>
+          <span className="acc-text"><span className="acc-title">{heading ?? period}</span><span className="acc-sum">{heading ? `${period} · ${sub}` : sub}</span></span>
           <span className="acc-chev">{open ? '▾' : '▸'}</span>
         </button>
       </div>

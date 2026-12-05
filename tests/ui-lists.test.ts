@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { monthTitle } from '../src/ui/screens/AccountOperations'
-import { groupPartsByBank } from '../src/ui/screens/Statements'
+import { groupPartsByBank, unbuiltParts } from '../src/ui/screens/Statements'
 import type { StatementDocAccount, StatementDocument } from '../src/data/types'
 
 const doc = (id: string, bank: string, periodEnd: string | null) => ({ id, bank, periodEnd, createdAt: '2026-12-01T00:00:00Z' }) as unknown as StatementDocument
@@ -15,5 +15,10 @@ describe('списки интерфейса', () => {
     expect(g.map((x) => x.title)).toEqual(['ПриватБанк', 'monobank', 'Slovenská sporiteľňa'])
     expect(g[0]!.accounts.map((a) => a.name)).toEqual(['Приват 0', 'Приват 1'])
     expect(g[2]!.accounts[0]!.parts.map((x) => x.part.id)).toEqual(['p2', 'p1'])
+  })
+  it('не встроенные части: плоский список, новые загрузки сверху', () => {
+    const docs = [{ ...doc('d1', 'slsp', null), createdAt: '2026-12-01T00:00:00Z' }, { ...doc('d2', 'privat', null), createdAt: '2026-12-03T00:00:00Z' }] as StatementDocument[]
+    const parts = [{ ...part('p1', 'd1', 'A', null), builtInAt: null }, { ...part('p2', 'd2', 'B', null), builtInAt: null }, { ...part('p3', 'd2', 'C', null), builtInAt: '2026-12-04' }] as StatementDocAccount[]
+    expect(unbuiltParts(docs, parts).map((x) => x.part.id)).toEqual(['p2', 'p1'])
   })
 })
