@@ -332,7 +332,16 @@ function TaskView({ task, reload }: { task: StatementTask; reload: () => void })
     }
     if (!accountsPassed) { if (allAccountsKnown) once('acc', async () => { await confirmAccountsRecognized(ctx, task.id) }) }
     else if (!state.counterpartiesLoaded) { if (allKnown) once('cp', async () => { await confirmCounterpartiesRecognized(ctx, task.id) }) }
-  }, [busy, closed, task.status, accountsPassed, allAccountsKnown, allKnown, state.counterpartiesLoaded, ctx, task.id, bump, reload])
+    else if (st.accounts.every((x) => reconcileAccount(x).ok)) {
+      // Всё в порядке (сверка сошлась, контрагенты опознаны/загружены): выписка сохраняется сама.
+      if (auto.current.has('save')) return
+      auto.current.add('save'); setBusy(true)
+      void saveStatementFromTask(ctx, task.id)
+        .then((r) => { bump(); reload(); setMsg({ kind: 'ok', text: r.duplicates > 0 ? `Выписка сохранена автоматически: строк ${r.rows}, из них дублей ${r.duplicates} (помечены).` : `Выписка сохранена автоматически: строк ${r.rows}.` }) })
+        .catch((e) => { logEvent('error', `автосохранение: ${errorText(e)}`); setMsg({ kind: 'error', text: errorText(e) }) })
+        .finally(() => setBusy(false))
+    }
+  }, [busy, closed, task.status, accountsPassed, allAccountsKnown, allKnown, state.counterpartiesLoaded, st, ctx, task.id, bump, reload])
 
   const download = () => run(async () => {
     const a = st.accounts[0]!
