@@ -25,9 +25,9 @@ export const CHECKS: CheckDef[] = [
   { code: 'NO_STATEMENT', severity: 'gap', title: 'Нет выписки за месяц' },
   { code: 'PARTIAL_STATEMENT', severity: 'gap', title: 'Выписка покрывает месяц частично' },
   { code: 'DOC_NOT_BUILT', severity: 'gap', title: 'Выписка загружена, но не встроена в учёт' },
-  { code: 'MANUAL_OUTSIDE', severity: 'gap', title: 'Операции не из выписок в месяцах без выписки' },
+  { code: 'MANUAL_OUTSIDE', severity: 'info', title: 'Ручные операции вне периодов выписок (это нормально)' },
   { code: 'STALE', severity: 'gap', title: 'Давно нет новой выписки' },
-  { code: 'NO_ANCHOR', severity: 'gap', title: 'Есть операции, но нет точки отсчёта остатка' },
+  { code: 'NO_ANCHOR', severity: 'info', title: 'Есть операции, но нет точки отсчёта остатка (счёт ведётся вручную)' },
   { code: 'OVERLAP', severity: 'info', title: 'Выписки перекрываются' },
   { code: 'UNTAGGED', severity: 'info', title: 'Операции без тега' },
   { code: 'POSSIBLE_DUP', severity: 'info', title: 'Возможные дубли (совпали время, сумма, контрагент)' },
@@ -92,8 +92,6 @@ function buildTodo(name: string, issues: CheckIssue[]): string[] {
   if (n('DUPLICATE_HASH')) out.push(`Удалить дубли операций (${months('DUPLICATE_HASH')}): ${n('DUPLICATE_HASH')} операций с одинаковым отпечатком.`)
   if (n('BAD_OPERATION')) out.push(`Исправить операции с неверной валютой или знаком суммы (${months('BAD_OPERATION')}): ${n('BAD_OPERATION')} шт.`)
   if (n('MANY_OPENINGS')) out.push('Оставить одну начальную корректировку, лишние удалить.')
-  if (n('NO_ANCHOR')) out.push(`Задать начальный остаток счёта «${name}» (загрузить выписку или ввести остаток).`)
-  if (n('MANUAL_OUTSIDE')) out.push(`После загрузки выписок проверить ручные операции (${months('MANUAL_OUTSIDE')}): нет ли среди них дублей выписки (${n('MANUAL_OUTSIDE')} шт.).`)
   if (n('STALE')) out.push('Загрузить свежую выписку (последняя слишком давняя).')
   if (n('UNTAGGED')) out.push(`Проставить теги: ${n('UNTAGGED')} операций без тега (${months('UNTAGGED')}).`)
   if (n('POSSIBLE_DUP')) out.push(`Проверить возможные дубли: ${n('POSSIBLE_DUP')} операций совпали по времени, сумме и контрагенту (${months('POSSIBLE_DUP')}).`)
@@ -194,8 +192,10 @@ export async function checkAccounts(ctx: CoreContext, accountIds: string[], from
       const adj = act.filter((t) => { const m = Date.parse(t.bookedAt); return t.type === 'adjustment' && !t.statementRowId && m > a.atMs && m <= b.atMs })
       const adjSum = adj.reduce((x, t) => x + t.amountMinor, 0)
       const adjText = adj.length ? `; ручные корректировки в интервале: ${adj.map((t) => `${t.amountMinor > 0 ? '+' : ''}${fm(t.amountMinor)} от ${ru(localDay(t))}`).join(', ')}${gap === -adjSum ? ' (разница равна их сумме: корректировка, вероятно, лишняя, удалите её)' : ''}` : ''
+      const man = act.filter((t) => { const m = Date.parse(t.bookedAt); return t.type !== 'adjustment' && !t.statementRowId && t.source === 'manual' && m > a.atMs && m <= b.atMs })
+      const manText = man.length ? `; ручных операций в интервале: ${man.length} на ${fm(man.reduce((x, t) => x + t.amountMinor, 0))} (выписка за эти даты их не содержит: сверьте или удалите)` : ''
       add(same ? 'STATEMENT_MISMATCH' : 'CHAIN_BREAK', monthOf(db < re ? db : re),
-        `остаток на конец ${ru(da2)}: ${fm(a.balance)}; на конец ${ru(db)}: ${fm(b.balance)}; операций между датами на ${fm(moved)}; неучтено ${sg}${same ? ' (выписка не сходится сама с собой)' : ''}${adjText}`, gap)
+        `остаток на конец ${ru(da2)}: ${fm(a.balance)}; на конец ${ru(db)}: ${fm(b.balance)}; операций между датами на ${fm(moved)}; неучтено ${sg}${same ? ' (выписка не сходится сама с собой)' : ''}${adjText}${manText}`, gap)
       if (adj.length && gap === -adjSum) issues[issues.length - 1]!.redundantAdj = true
     }
     const invalid = pds.filter((p) => p.status === 'invalid')
@@ -264,7 +264,7 @@ export async function checkAccounts(ctx: CoreContext, accountIds: string[], from
       if (!end || end < rs || (s.periodStart ?? end) > re) continue
       const mo = monthOf(end < re ? end : re)
       if (s.builtInAt) {
-        const lost = srows.filter((r) => r.statementAccountId === s.id && !r.duplicateOf && !txByRow.has(r.id))
+        const lost = srows.filter((r) => r.statementAccountId === s.id && !r.duplicateOf && !txByRow.has(r.id) && !(r.amountMinor === 0 && r.feeMinor === 0))
         if (lost.length) add('ROWS_NOT_BUILT', mo, `В выписке по ${ru(end)} строк без операции в учёте: ${lost.length}`, null, lost.length, true)
       } else if (s.rowCount > 0) add('DOC_NOT_BUILT', mo, `Выписка по ${ru(end)} (${s.rowCount} строк) не встроена в учёт`)
     }

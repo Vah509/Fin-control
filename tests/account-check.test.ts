@@ -95,6 +95,17 @@ describe('проверка счетов', () => {
     expect(r.accounts[0]!.todo.some((x) => x.startsWith('Удалить ручную корректировку'))).toBe(true)
   })
 
+  it('ручные операции вне выписок это нормально (справка, не дыра); нулевая строка выписки не ошибка', async () => {
+    const t = await setup()
+    const sa: StatementDocAccount = { id: 'sa1', documentId: 'd1', accountId: ID.space, periodStart: '2026-07-01', periodEnd: '2026-07-31', openingMinor: 0, closingMinor: 0, incomeMinor: 0, expenseMinor: 0, rowCount: 1, builtInAt: '2026-11-02T00:00:00Z' }
+    const row: StatementDocRow = { id: 'r1', documentId: 'd1', statementAccountId: 'sa1', accountId: ID.space, n: 1, bookedAt: '2026-07-31', valueDate: null, amountMinor: 0, feeMinor: 0, balanceAfterMinor: null, counterpartyId: null, title: null, description: 'Poplatok 0', cardMask: null, rowKey: 'r1', duplicateOf: null }
+    await put(t, { balancePeriods: [per('p1', ID.space, '2026-07-01', '2026-07-31', 0, 0)], statementAccounts: [sa], statementRows: [row], transactions: [tx('m1', ID.space, '2026-09-10T10:00:00Z', -500, { source: 'manual' })] })
+    const r = await checkAccounts(t.ctx, [ID.space], 2026, 2026)
+    expect(issue(r, 'ROWS_NOT_BUILT')).toHaveLength(0)
+    expect(issue(r, 'MANUAL_OUTSIDE')[0]!.severity).toBe('info')
+    expect(r.accounts[0]!.issues.filter((i) => i.severity !== 'info' && !['NO_STATEMENT', 'STALE'].includes(i.code))).toHaveLength(0)
+  })
+
   it('счёт «только остатки» дыр не имеет; чужие годы и пустой выбор отклоняются', async () => {
     const t = await setup()
     const r = await checkAccounts(t.ctx, [ID.parents], 2025, 2026)
