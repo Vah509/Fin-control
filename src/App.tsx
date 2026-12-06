@@ -25,7 +25,7 @@ import { EventLogScreen } from './ui/screens/EventLog'
 import { TagCheckScreen } from './ui/screens/TagCheck'
 import { ManualOperationScreen } from './ui/screens/ManualOperation'
 import { AccountOperationsScreen } from './ui/screens/AccountOperations'
-import { EnterBalancesScreen } from './ui/screens/EnterBalances'
+import { OpeningBalanceScreen } from './ui/screens/OpeningBalance'
 import { HomeSettingsScreen } from './ui/screens/HomeSettings'
 import { AccountScreen } from './ui/screens/Account'
 import { NewAccountScreen } from './ui/screens/NewAccount'
@@ -42,7 +42,7 @@ const TABS: { page: Page; label: string; icon: string }[] = [
 ]
 const TAB_OF: Record<Page, Page> = {
   home: 'home', balance: 'home', snapshot: 'snapshot', moves: 'more', statements: 'statements', statementNew: 'statements', statementTask: 'statements', statementAccount: 'statements', accounts: 'accounts',
-  more: 'more', imports: 'more', importNew: 'more', importJob: 'more', accountCheck: 'more', tagCheck: 'more', eventLog: 'more', manualIncome: 'accounts', manualExpense: 'accounts', accountOps: 'accounts', periods: 'more', dump: 'more', settings: 'more', baseCurrency: 'more', homeSettings: 'more', accountsSettings: 'more', enterBalances: 'more', account: 'accounts', newAccount: 'accounts', tags: 'more',
+  more: 'more', imports: 'more', importNew: 'more', importJob: 'more', accountCheck: 'more', tagCheck: 'more', eventLog: 'more', openingBalance: 'accounts', manualIncome: 'accounts', manualExpense: 'accounts', accountOps: 'accounts', periods: 'more', dump: 'more', settings: 'more', baseCurrency: 'more', homeSettings: 'more', accountsSettings: 'more', account: 'accounts', newAccount: 'accounts', tags: 'more',
 }
 
 /** Ярлыки PWA: /?go=snapshot и /?go=balance. */
@@ -177,7 +177,7 @@ export function Shell({ db, ctx, initialRef, email }: { db: SupabaseClient; ctx:
           {page === 'accountOps' && accountId && <AccountOperationsScreen accountId={accountId} />}
           {page === 'homeSettings' && <HomeSettingsScreen />}
           {page === 'accountsSettings' && <AccountsSettingsScreen />}
-          {page === 'enterBalances' && <EnterBalancesScreen />}
+          {page === 'openingBalance' && <OpeningBalanceScreen accountId={accountId} />}
           {page === 'account' && accountId && <AccountScreen accountId={accountId} />}
           {page === 'newAccount' && <NewAccountScreen />}
         </main>

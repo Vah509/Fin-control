@@ -33,7 +33,7 @@ export async function loadRef(ctx: CoreContext): Promise<RefData> {
   }
 }
 
-export type Page = 'home' | 'snapshot' | 'moves' | 'statements' | 'statementNew' | 'statementTask' | 'statementAccount' | 'accounts' | 'more' | 'balance' | 'periods' | 'dump' | 'settings' | 'baseCurrency' | 'homeSettings' | 'accountsSettings' | 'enterBalances' | 'account' | 'newAccount' | 'imports' | 'importNew' | 'importJob' | 'tags' | 'accountCheck' | 'manualIncome' | 'manualExpense' | 'accountOps' | 'tagCheck' | 'eventLog'
+export type Page = 'home' | 'snapshot' | 'moves' | 'statements' | 'statementNew' | 'statementTask' | 'statementAccount' | 'accounts' | 'more' | 'balance' | 'periods' | 'dump' | 'settings' | 'baseCurrency' | 'homeSettings' | 'accountsSettings' | 'openingBalance' | 'account' | 'newAccount' | 'imports' | 'importNew' | 'importJob' | 'tags' | 'accountCheck' | 'manualIncome' | 'manualExpense' | 'accountOps' | 'tagCheck' | 'eventLog'
 export interface NavOptions { accountId?: string }
 
 export interface AppApi {

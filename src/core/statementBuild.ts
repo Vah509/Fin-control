@@ -8,9 +8,10 @@ import { auditEntry } from './audit'
 import type { CoreContext } from './context'
 import { fail } from './errors'
 import { assertUnlocked } from './locks'
+import { reconcileAdjustments } from './adjustments'
 import { checkTransactionShape } from './transactions'
 
-export interface BuildResult { created: number; duplicates: number; rows: number }
+export interface BuildResult { created: number; duplicates: number; rows: number; notes: string[] }
 
 export async function buildStatementAccountIntoLedger(ctx: CoreContext, statementAccountId: string): Promise<BuildResult> {
   if (!ctx.actor.isOwner) fail('FORBIDDEN', 'встраивать выписки может только владелец')
@@ -71,11 +72,12 @@ export async function buildStatementAccountIntoLedger(ctx: CoreContext, statemen
     put: { transactions: put, statementAccounts: [nextSa], ...(periods.length ? { balancePeriods: periods } : {}) },
     audit: [auditEntry(ctx, 'statement_built_in', { tableName: 'statement_accounts', recordId: sa.id, details: { created, duplicates, rows: rows.length } })],
   })
-  return { created, duplicates, rows: rows.length }
+  const notes = await reconcileAdjustments(ctx, acc.id)
+  return { created, duplicates, rows: rows.length, notes }
 }
 
 /** Убрать часть выписки из учёта: удаляются её операции и авто-пары (не присвоенные строкам других выписок), период остатков помечается ошибочным. */
-export async function removeStatementAccountFromLedger(ctx: CoreContext, statementAccountId: string): Promise<{ removed: number }> {
+export async function removeStatementAccountFromLedger(ctx: CoreContext, statementAccountId: string): Promise<{ removed: number; notes: string[] }> {
   if (!ctx.actor.isOwner) fail('FORBIDDEN', 'убирать выписки из учёта может только владелец')
   const s = ctx.storage
   const sa = (await s.list('statementAccounts')).find((a) => a.id === statementAccountId) ?? fail('NOT_FOUND', 'счёт выписки не найден')
@@ -96,5 +98,6 @@ export async function removeStatementAccountFromLedger(ctx: CoreContext, stateme
     put: { statementAccounts: [{ ...sa, builtInAt: null }], ...(periods.length ? { balancePeriods: periods } : {}) },
     audit: [auditEntry(ctx, 'statement_removed_from_ledger', { tableName: 'statement_accounts', recordId: sa.id, details: { removed: drop.length } })],
   })
-  return { removed: drop.length }
+  const notes = await reconcileAdjustments(ctx, sa.accountId)
+  return { removed: drop.length, notes }
 }

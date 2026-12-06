@@ -206,10 +206,10 @@ function PartCard({ part, doc, heading, docParts, rows, docRows, cur, onChanged,
       if (part.builtInAt) {
         if (!window.confirm('Убрать эту часть выписки из учёта? Её операции будут удалены (парные записи переводов тоже, если они созданы только из неё).')) { setBusy(false); return }
         const r = await removeStatementAccountFromLedger(ctx, part.id)
-        setMsg({ kind: 'ok', text: `Убрано из учёта операций: ${r.removed}.` })
+        setMsg({ kind: 'ok', text: `Убрано из учёта операций: ${r.removed}.${r.notes.length ? ' Корректировки: ' + r.notes.join(' ') : ''}` })
       } else {
         const r = await buildStatementAccountIntoLedger(ctx, part.id)
-        setMsg({ kind: 'ok', text: `Встроено в учёт: создано операций ${r.created}${r.duplicates ? `, пропущено дублей ${r.duplicates}` : ''}.` })
+        setMsg({ kind: 'ok', text: `Встроено в учёт: создано операций ${r.created}${r.duplicates ? `, пропущено дублей ${r.duplicates}` : ''}.${r.notes.length ? ' Корректировки: ' + r.notes.join(' ') : ''}` })
       }
       bump(); onChanged()
     } catch (e) { setMsg({ kind: 'error', text: errorText(e) }) } finally { setBusy(false) }

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { closePeriod, commitBalanceEntry, exportDump, mergeDump, parseDump } from '../src/core'
+import { closePeriod, setOpeningBalance, exportDump, mergeDump, parseDump } from '../src/core'
 import { code, setup, ID } from './helpers'
 
 describe('выгрузка и слияние', () => {
   it('выгрузка из одной базы сливается в другую', async () => {
     const a = await setup(); const b = await setup()
-    await commitBalanceEntry(a.ctx, { accountId: ID.space, asOf: '2026-10-01T00:00:00Z', newBalanceMinor: 124558, createAdjustment: true })
+    await setOpeningBalance(a.ctx, { accountId: ID.space, date: '2026-10-01', balanceMinor: 124558 })
     const dump = parseDump(JSON.stringify(await exportDump(a.ctx)))
     const r = await mergeDump(b.ctx, dump)
     expect(r.rows).toBeGreaterThan(5)

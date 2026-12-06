@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { buildCheckWorkbook, checkAccounts, checkFileName, monthRanges, type AccountCheck, type CheckIssue, type CheckReport } from '../../core'
+import { buildCheckWorkbook, checkAccounts, checkFileName, monthRanges, reconcileAllAdjustments, type AccountCheck, type CheckIssue, type CheckReport } from '../../core'
 import { useApp } from '../app'
 import { errorText } from '../format'
 import { useLoad } from '../hooks'
@@ -58,6 +58,7 @@ export function AccountCheckScreen() {
   const [error, setError] = useState<string | null>(null)
   const [report, setReport] = useState<CheckReport | null>(null)
   const [dl, setDl] = useState<ReadyFile | null>(null)
+  const [fixNotes, setFixNotes] = useState<string[] | null>(null)
   const list = ref.accounts.filter((a) => !a.archivedAt)
   const periods = useLoad(() => ctx.storage.list('balancePeriods'), [])
   const firstYear = (() => {
@@ -72,6 +73,14 @@ export function AccountCheckScreen() {
     setBusy(true); setError(null); setReport(null); setDl(null)
     try { setReport(await checkAccounts(ctx, list.filter((a) => chosen.includes(a.id)).map((a) => a.id), fromYear, to)); setStep(3) }
     catch (e) { logEvent('error', `проверка счетов: ${errorText(e)}`); setError(errorText(e)) } finally { setBusy(false) }
+  }
+  async function fixAdjustments() {
+    setBusy(true); setError(null); setFixNotes(null)
+    try {
+      const r = await reconcileAllAdjustments(ctx, list.filter((a) => chosen.includes(a.id)).map((a) => a.id))
+      setFixNotes(r.length ? r.flatMap((x) => x.notes.map((n) => `${x.name}: ${n}`)) : ['Корректировки уже в порядке.'])
+      setReport(await checkAccounts(ctx, list.filter((a) => chosen.includes(a.id)).map((a) => a.id), fromYear, to))
+    } catch (e) { logEvent('error', `корректировки: ${errorText(e)}`); setError(errorText(e)) } finally { setBusy(false) }
   }
   async function download() {
     if (!report) return
@@ -130,6 +139,8 @@ export function AccountCheckScreen() {
               <button className="btn" onClick={() => setStep(2)}>Изменить период</button>
               <button className="btn primary" disabled={busy} onClick={() => void download()}>{busy ? 'Готовлю…' : 'Скачать Excel'}</button>
             </div>
+            <button className="btn" disabled={busy} onClick={() => void fixAdjustments()}>Привести корректировки в порядок</button>
+            {fixNotes && <div className="box ok" role="status">{fixNotes.map((n, i) => <div key={i}>{n}</div>)}</div>}
             {dl && <FileActions f={dl} />}
           </div>
           {report.accounts.map((a) => <AccountBlock key={a.accountId} a={a} />)}
