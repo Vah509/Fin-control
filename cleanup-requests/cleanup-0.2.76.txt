@@ -1,3 +1,0 @@
-src/core/balanceEntry.ts
-tests/balance-entry.test.ts
-src/ui/screens/EnterBalances.tsx
