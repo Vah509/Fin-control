@@ -25,7 +25,7 @@ export function groupTitle(by: GroupBy, key: string, ref: RefData): string {
 }
 
 export function Loading({ what = 'Загрузка…' }: { what?: string }) {
-  return <p className="muted pad">{what}</p>
+  return <p className="muted pad" role="status"><span className="spinner" aria-hidden="true" />{what}</p>
 }
 export function ErrorBox({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return (

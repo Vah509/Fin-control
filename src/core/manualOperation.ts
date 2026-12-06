@@ -3,6 +3,7 @@ import type { Counterparty, Transaction } from '../data/types'
 import type { CoreContext } from './context'
 import { fail } from './errors'
 import { makeKey } from './keys'
+import { ensureFirmFeeTag } from './balanceTag'
 import { buildTransaction } from './transactions'
 import { normalizePercent, percentLabel, serviceAmountMinor } from './servicePercent'
 
@@ -64,8 +65,9 @@ export async function createManualOperation(ctx: CoreContext, input: ManualOpera
     try { pct = input.servicePercent === undefined ? normalizePercent(acc.servicePercent) : normalizePercent(input.servicePercent) } catch (e) { fail('INVALID_FIELD', (e as Error).message) }
     const fee = pct ? serviceAmountMinor(input.amountMinor, pct) : 0
     if (pct && fee !== 0) {
+      const feeTag = fee < 0 ? await ensureFirmFeeTag(ctx) : null
       service = await buildTransaction(ctx, {
-        accountId: input.accountId, counterpartyId: null, source: 'manual', bookedAt: transaction.bookedAt,
+        accountId: input.accountId, counterpartyId: null, source: 'manual', bookedAt: transaction.bookedAt, tagId: feeTag?.id ?? null,
         type: fee < 0 ? 'fee' : 'income', amountMinor: fee, comment: `Услуга ${percentLabel(pct)}`,
       })
     }

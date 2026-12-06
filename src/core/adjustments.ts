@@ -4,6 +4,7 @@
 // Ввод остатка (контрольная точка) корректировок не создаёт.
 import type { Account, Transaction } from '../data/types'
 import { auditEntry } from './audit'
+import { ensureBalanceTag } from './balanceTag'
 import type { CoreContext } from './context'
 import { fail } from './errors'
 import { accountTimeZone, assertUnlocked } from './locks'
@@ -40,7 +41,8 @@ export async function setOpeningBalance(ctx: CoreContext, input: OpeningInput): 
     await assertUnlocked(ctx, account, tx.bookedAt)
     await ctx.storage.applyBatch({ put: { transactions: [tx] }, audit: [transactionAudit(ctx, 'opening_updated', tx, old)] })
   } else {
-    tx = await buildTransaction(ctx, { accountId: account.id, bookedAt: iso(atMs), type: 'adjustment', amountMinor: input.balanceMinor, isOpening: true, comment: OPENING_COMMENT }, account)
+    const tag = await ensureBalanceTag(ctx)
+    tx = await buildTransaction(ctx, { accountId: account.id, bookedAt: iso(atMs), type: 'adjustment', amountMinor: input.balanceMinor, isOpening: true, comment: OPENING_COMMENT, tagId: tag.id }, account)
     await ctx.storage.applyBatch({ put: { transactions: [tx] }, audit: [transactionAudit(ctx, 'opening_created', tx)] })
   }
   const notes = await reconcileAdjustments(ctx, account.id)
@@ -119,7 +121,8 @@ export async function reconcileAdjustments(ctx: CoreContext, accountId: string):
     if (need === 0) { if (keep) await drop(keep, `Корректировка ${fm(keep.amountMinor)} от ${ru(day(keep))} удалена: ${what} закрыт.`); continue }
     if (keep) { if (keep.amountMinor !== need) await change(keep, { ...keep, amountMinor: need, updatedAt: now }, 'adjustment_recalculated_by_statement', `Корректировка разрыва пересчитана: было ${fm(keep.amountMinor)}, стало ${fm(need)} (${what}).`); continue }
     try {
-      const t = await buildTransaction(ctx, { accountId: acc.id, bookedAt: iso(startOfLocalDayMs(g0, tz)), type: 'adjustment', amountMinor: need, comment: GAP_COMMENT }, acc)
+      const tag = await ensureBalanceTag(ctx)
+      const t = await buildTransaction(ctx, { accountId: acc.id, bookedAt: iso(startOfLocalDayMs(g0, tz)), type: 'adjustment', amountMinor: need, comment: GAP_COMMENT, tagId: tag.id }, acc)
       put.push(t); audit.push(transactionAudit(ctx, 'adjustment_created', t)); notes.push(`Создана корректировка ${fm(need)} от ${ru(g0)}: ${what}. Загрузите выписку за пропущенные даты, корректировка пересчитается.`)
     } catch { notes.push(`Не создана (период закрыт): корректировка ${fm(need)} за ${what}.`) }
   }

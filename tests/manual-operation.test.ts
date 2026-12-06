@@ -71,6 +71,7 @@ describe('процент услуги фирмы', () => {
     const a = await createManualOperation(t.ctx, { accountId: 'firm1', direction: 'income', amountMinor: 10000 })
     expect(a.transaction.amountMinor).toBe(10000)
     expect(a.service).toMatchObject({ type: 'fee', amountMinor: -500, comment: 'Услуга −5%', accountId: 'firm1', bookedAt: a.transaction.bookedAt })
+    expect(a.service!.tagId).not.toBeNull()
     const b = await createManualOperation(t.ctx, { accountId: 'firm1', direction: 'income', amountMinor: 10000, servicePercent: '3' })
     expect(b.service).toMatchObject({ type: 'income', amountMinor: 300 })
     const c = await createManualOperation(t.ctx, { accountId: 'firm1', direction: 'income', amountMinor: 10000, servicePercent: '0' })

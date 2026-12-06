@@ -58,6 +58,7 @@ export function AccountCheckScreen() {
   const [error, setError] = useState<string | null>(null)
   const [report, setReport] = useState<CheckReport | null>(null)
   const [dl, setDl] = useState<ReadyFile | null>(null)
+  const [what, setWhat] = useState('Загрузка…')
   const [fixNotes, setFixNotes] = useState<string[] | null>(null)
   const list = ref.accounts.filter((a) => !a.archivedAt)
   const periods = useLoad(() => ctx.storage.list('balancePeriods'), [])
@@ -70,12 +71,12 @@ export function AccountCheckScreen() {
   const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))
 
   async function run() {
-    setBusy(true); setError(null); setReport(null); setDl(null)
+    setWhat('Проверяю счета…'); setBusy(true); setError(null); setReport(null); setDl(null)
     try { setReport(await checkAccounts(ctx, list.filter((a) => chosen.includes(a.id)).map((a) => a.id), fromYear, to)); setStep(3) }
     catch (e) { logEvent('error', `проверка счетов: ${errorText(e)}`); setError(errorText(e)) } finally { setBusy(false) }
   }
   async function fixAdjustments() {
-    setBusy(true); setError(null); setFixNotes(null)
+    setWhat('Пересчитываю корректировки…'); setBusy(true); setError(null); setFixNotes(null)
     try {
       const r = await reconcileAllAdjustments(ctx, list.filter((a) => chosen.includes(a.id)).map((a) => a.id))
       setFixNotes(r.length ? r.flatMap((x) => x.notes.map((n) => `${x.name}: ${n}`)) : ['Корректировки уже в порядке.'])
@@ -84,7 +85,7 @@ export function AccountCheckScreen() {
   }
   async function download() {
     if (!report) return
-    setBusy(true); setError(null)
+    setWhat('Готовлю Excel…'); setBusy(true); setError(null)
     try {
       releaseFile(dl)
       setDl(prepareFile(checkFileName(report), await buildCheckWorkbook(report), XLSX))
@@ -127,6 +128,7 @@ export function AccountCheckScreen() {
             <button className="btn" onClick={() => setStep(1)}>Назад</button>
             <button className="btn primary" disabled={busy || fromYear > to} onClick={() => void run()}>{busy ? 'Проверяю…' : 'Проверить'}</button>
           </div>
+          {busy && <Loading what={what} />}
         </div>
       )}
       {step === 3 && report && (
@@ -140,13 +142,14 @@ export function AccountCheckScreen() {
               <button className="btn primary" disabled={busy} onClick={() => void download()}>{busy ? 'Готовлю…' : 'Скачать Excel'}</button>
             </div>
             <button className="btn" disabled={busy} onClick={() => void fixAdjustments()}>Привести корректировки в порядок</button>
+            {busy && <Loading what={what} />}
             {fixNotes && <div className="box ok" role="status">{fixNotes.map((n, i) => <div key={i}>{n}</div>)}</div>}
             {dl && <FileActions f={dl} />}
           </div>
           {report.accounts.map((a) => <AccountBlock key={a.accountId} a={a} />)}
         </>
       )}
-      {busy && step !== 2 && <Loading />}
+      
     </Screen>
   )
 }
