@@ -5,6 +5,7 @@ import { createTag, createTagGroup } from './tags'
 
 export const BALANCE_TAG = 'Введение остатка'
 export const FIRM_FEE_TAG = 'Комиссия фирмы'
+export const TRANSFER_TAG = 'Перевод между своими'
 const BALANCE_GROUP = 'Служебные'
 const key = (s: string) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
 
@@ -18,3 +19,4 @@ export async function ensureServiceTag(ctx: CoreContext, name: string): Promise<
 }
 export const ensureBalanceTag = (ctx: CoreContext) => ensureServiceTag(ctx, BALANCE_TAG)
 export const ensureFirmFeeTag = (ctx: CoreContext) => ensureServiceTag(ctx, FIRM_FEE_TAG)
+export const ensureTransferTag = (ctx: CoreContext) => ensureServiceTag(ctx, TRANSFER_TAG)

@@ -89,7 +89,7 @@ describe('создание счёта', () => {
       key: 'novyj', name: 'Новый', type: 'bank', projectId: ID.lichnoe, currencyKey: 'eur', countryKey: 'sk', trackingMode: 'balance_and_movements',
     })
     expect(a.sortOrder).toBeGreaterThanOrEqual(before)
-    expect(batches[0]).toMatchObject({ grantOwnerAccess: [{ accountId: a.id, userId: 'u1' }] })
+    expect(batches.find((b) => (b as { grantOwnerAccess?: unknown }).grantOwnerAccess)).toMatchObject({ grantOwnerAccess: [{ accountId: a.id, userId: 'u1' }] })
     const u = await updateAccount(ctx, a.id, { name: 'Моя карта', appearance: writeAppearance({}, { color: 'teal', icon: 'card' }) })
     expect(u.name).toBe('Моя карта')
     expect(readAppearance(u.appearance)).toEqual({ color: 'teal', icon: 'card' })
